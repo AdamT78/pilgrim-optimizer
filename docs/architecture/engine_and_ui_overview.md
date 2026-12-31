@@ -1976,6 +1976,30 @@ five lines of wording. Two guards that pinned `if (!takeable(S.duty)) return;` b
 were rewritten to hold the branch -- it comes first, costs nothing and ends in a return -- and
 two that drove `outnumberedHere` were replaced by the closure's own.
 
+### And three places the board showed something it did not say
+
+**30 December 2026**, all three on the page and none in the engine.
+
+- **A duty's name greys with its marks.** A tile shows the duty's name while nobody is choosing
+  between its actions, and the name stood in full colour over actions that were closed.
+  `dutyShut(slug)` asks `boxClosure` of every action the duty carries -- an ACTION, so a
+  one-action duty's empty second frame cannot keep a name lit and a duty with nothing built
+  cannot grey one -- and `markDutyNames` marks the plate `shut`. The grey is the marks' own
+  filter, on the lettered name and the gilded one; the tithe's frame is skipped before the
+  mark is made, as it is for the name.
+- **A fee being asked is on the line.** `hirePayAsk()` already answered which stocks to frame;
+  `hirePayLine()` words the same answer, and `phaseLine` says it under a press's refusal and
+  over everything else. `feeIsTheBanks` decides whose doing the silver is, so the wildcard's
+  silver is never called the Bank's. The wording is `hirePayAsk`, `hirePayOr` and
+  `hirePayWith` in `geometry.py`.
+- **The hand holds the Cloisters' figure and is not numbered.** `handOnStatus` returns
+  `{held, caption}`: the seat's own figures and one more where `sowExtraToCome()` finds a
+  figure being taken back somewhere ahead on the walk, under `GEO.lines.inHand` -- the caption
+  allocation's hand always had, and now the only one. With nobody to show it returns null:
+  the sow may still be asking (a figure is being taken back) and there is no hand to draw.
+  Every figure is an ordinary one; the paler look stays the Scriptorium's. The Cloisters' two
+  sentences in `SOW_ASKS` were reworded with it.
+
 ## How the board narrows: the seam, before and after
 
 The board's whole method is narrowing — filter the engine's offers by what has been answered and

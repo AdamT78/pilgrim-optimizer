@@ -1468,13 +1468,10 @@ REFUSALS = {
 }
 
 LINES = {
-    # NO "inHand" ANY MORE, AND THE REASON IS THAT NOBODY SAYS IT.
-    #
-    # It titled the building frame while the frame held the acolytes you had picked up. The frame
-    # is gone and the hand rides the status line, beside the sentence the turn is already saying
-    # -- a row of figures and "N left", with the sentence doing the titling. A published line
-    # nothing reads is a string this file would keep translating for a drawing that has no words
-    # in it, so it goes rather than being left for somebody to wonder about.
+    # "inHand" TITLED THE BUILDING FRAME ONCE, AND THE ONE BELOW IS NOT THAT LINE COME BACK. The
+    # frame held the acolytes you had picked up; it went when the hand moved onto the status
+    # line, and its title went with it because nothing read it. The `inHand` further down is the
+    # caption beside the figures on that line.
     # THE SOW'S OPENING LINE, IN TWO FORMS. Hiring belongs to the start of a turn now that
     # "Beginning of Turn" is not a room of its own, so the line offers it -- but only when the
     # stack actually holds something this player may take. Offering a hire that will be refused
@@ -1521,6 +1518,20 @@ LINES = {
     # the Wagon Yard took for nothing says so, with the Wagon Yard's name. Both names are the
     # catalogue's and arrive in the %s.
     "feeBy": "%s (%s)",
+    # AND WHAT THE LINE SAYS WHILE A FEE IS BEING ASKED ON THE COUNTERS. A hire with more than
+    # one way to pay frames the stocks it may be paid from on the player's own board, and until
+    # 30 December 2026 nothing said so: the line went on with the phase's instruction and the
+    # card went on quoting the Merchant's price, over two counters that had quietly lit. The
+    # sentence names the card, each price, and the gesture -- and says WHY silver is on offer
+    # where it is the Bank's doing, because a counter lit for a resource the Merchant did not
+    # name reads as a mistake otherwise. Ruled with the player, in these words:
+    # "Infirmary: 1 wheat, or 1 silver with your Bank -- press one to pay".
+    #
+    # THREE PIECES AND NOT ONE SENTENCE, because the Merchant's wildcard asks the same question
+    # with three prices and no Bank in it, and a seat can have both.
+    "hirePayAsk": "%s: %s \u2014 press one to pay",
+    "hirePayOr": "%s or %s",
+    "hirePayWith": "%s, or %s with your %s",
     "feeFree": "no fee (%s)",
     # AND WHERE TO PRESS, WHERE THAT IS THE ONLY WAY THE SEAT COULD HIRE IT. A card the seat cannot
     # pay for says its price and then says this: the free hire is taken with the Wagon Yard's own
@@ -1793,10 +1804,14 @@ LINES = {
     # AND THE HAND IS A STATE THE LINE HAS TO NAME. One press lifts and the next puts down, so
     # between them an acolyte is in the air -- and nothing else on this board says so.
     "allocHolding": "put the Acolyte down",
-    # AND WHAT THE FIGURE BESIDE THE LINE IS CALLED, which is the sow's own caption wearing
-    # allocation's words: the sow counts down to none and says "N left", and allocation holds
-    # exactly one, so there is nothing to count and only something to name.
-    "allocInHand": "in hand",
+    # AND WHAT THE FIGURES BESIDE THE LINE ARE CALLED, WHOEVER LIFTED THEM. This was allocation's
+    # alone -- `allocInHand` -- because allocation holds exactly one and had only something to
+    # name, while the sow counted: "N left", typed into the page. With a Cloisters in hand that
+    # read "0 left" beside an instruction to put one more down. Ruled 30 December 2026: the
+    # figures ARE the count, and a number beside them says it twice. So the sow, a card's lift
+    # and allocation all say this, nothing on the line counts, and a hand with nobody in it is
+    # not drawn.
+    "inHand": "in hand",
     # AND WHAT GIVE ALMS ASKS, WHICH IS A CEILING AND NOT A COUNT TO REACH. Allocation and
     # taxation's step II both ask for an exact number of things; a payment may be any size the
     # seat can afford up to the tile's, and stopping short is an answer rather than a half-
