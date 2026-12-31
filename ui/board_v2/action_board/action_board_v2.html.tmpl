@@ -3489,9 +3489,20 @@ function almsAskLine(){
 // AND A QUESTION STILL OUTRANKS IT, which is settled above this and not here: almsAskLine()
 // is asked before any of these lines, because while a row is waiting there are no steps but
 // its two answers and every line below would describe a turn nobody can touch.
+//
+// AND IT SAYS WHAT IS STILL ON OFFER, which it had stopped doing. The four sentences below --
+// confirm, or use, or hire, or either -- were written for exactly this moment and were read
+// only by a turn resolved by hand; a served turn said "Confirm End of Turn" over a Library
+// whose bolt was lit, so the one building that acts here was never mentioned at the one
+// moment it can act.
 function endTurnWithNews(){
-  var news = almsPaidWhy();
-  return news ? GEO.lines.endTurn + " \u2014 " + news : GEO.lines.endTurn;
+  var news = almsPaidWhy(), line = endTurnOffered();
+  return news ? line + " \u2014 " + news : line;
+}
+
+function endTurnOffered(){
+  return offerLine(GEO.lines.endTurn, GEO.lines.endTurnUse,
+                   GEO.lines.endTurnHire, GEO.lines.endTurnUseOrHire);
 }
 
 function endTurnLine(){
@@ -3501,8 +3512,7 @@ function endTurnLine(){
   // carries the engine's own reason: a Tithe leaves your acolyte standing, so nobody came home
   // to send out again.
   if (WALK.at === null && WALK.why) return GEO.lines.endTurn + " \u2014 " + WALK.why;
-  return offerLine(GEO.lines.endTurn, GEO.lines.endTurnUse,
-                   GEO.lines.endTurnHire, GEO.lines.endTurnUseOrHire);
+  return endTurnOffered();
 }
 
 function phaseLine(){
@@ -4656,7 +4666,18 @@ function openTheMove(id, mine, left){
   movePlaces().forEach(function(place){ S.offers[place] = true; });
   sfxWake(); sfx(MOVE.from === null ? "select" : "lift");
   sowDraw();
+  drawTheAbbeysOffer();
   return true;
+}
+
+// AND THE ONE PLACE THAT IS NOT ON THE WHEEL IS DRAWN AGAIN WITH THE QUESTION. The Abbey is a
+// space in the acting seat's column and lights from `S.offers` exactly as a tile does -- but
+// sowDraw() draws the wheel and the column is drawn by somebody else, so the Abbey went on
+// wearing what it wore before the question opened: unlit, and deaf to the press, with the line
+// above it saying "or your Abbey". Three callers and not one line in sowDraw, because the
+// column is not the sow's to draw and every other sow would pay for it.
+function drawTheAbbeysOffer(){
+  drawPlayerBoard();
 }
 
 // ANSWERING IT. A press on a tile this question did not light is not an error -- it is a tile the
@@ -4686,6 +4707,7 @@ function moveClick(slug){
   S.offers = {};
   sfxWake(); sfx("place");
   sowDraw();
+  drawTheAbbeysOffer();
   // AND THE LANDING IS THE ENGINE'S TO DRAW. The acolyte stays in hand until the position comes
   // back with them standing where this put them -- the same arrangement every other decision on
   // this board has, and the alternative is the board placing somebody the engine has not yet
@@ -4703,6 +4725,7 @@ function closeTheMove(){
   S.offers = {};
   sfxWake(); sfx("select");
   sowDraw();
+  drawTheAbbeysOffer();
   return true;
 }
 
@@ -5317,6 +5340,15 @@ function hireMoment(){
   // its own window is not shut by it -- and a card hired while somebody is being carried would
   // be a second question asked over the top of the first.
   if (S.hand.length || (S.lifted && !sowDone())) return null;
+  // AND A TURN THE ENGINE HAS TAKEN STANDS AT ITS END, WHATEVER THE BOARD IS HOLDING.
+  //
+  // IT ANSWERED "BEFORE THE SOW" THERE. A taken turn comes back as a new position, and a new
+  // position puts `S.lifted` and the chosen slot down -- so with the turn resolved and only its
+  // end left to confirm, the two lines below read a board on which nothing had been lifted and
+  // nothing chosen, which is the turn's first moment. A Library on the market, whose one window
+  // is the end of a turn, could not be hired on a served board; and the names that gild for a
+  // last chance before the sow gilded again here, over hires nobody could make.
+  if (LIVE_END) return WINDOW_END_OF_TURN;
   if (committable()) return WINDOW_END_OF_TURN;
   return S.lifted ? WINDOW_BEFORE_ACTION : WINDOW_BEFORE_SOW;
 }
@@ -5392,6 +5424,14 @@ function paidOnCounters(b){
 // IS ONE OF THEM NOW.
 function windowOpenNow(b){
   var now = hireMoment();
+  // AT THE END OF A SERVED TURN THE ENGINE HAS ALREADY ANSWERED, AND ITS ANSWER IS THE WINDOW.
+  // Before a turn is taken the engine offers every hire the turn may still make and the board
+  // has to say which of its moments it is standing in; once it is taken, what is on offer IS
+  // what may be hired now. The published windows name three buildings for this moment and the
+  // engine offers the four that trade as well, so the list alone would close hires that are
+  // open -- a Grain Store taken after the duty action, which has been pressable since it was
+  // built.
+  if (LIVE_END && now !== null) return takingStepsOn(b.id, false).length > 0;
   return now !== null && hireWindowsOf(b).indexOf(now) >= 0;
 }
 
@@ -16022,6 +16062,15 @@ function pickDuty(slug){
   // opened on a charcoal duty and no other duty's pictures could be reached without putting the
   // walk down. Taking the click only when it is part of the question leaves "the walk owns the
   // board" exactly as true for the tiles the walk is about, and gives the rest back to looking.
+  //
+  // AND A CARD'S OWN QUESTION BEFORE EITHER, WHEREVER IN THE TURN IT IS OPEN. It was reached only
+  // through the line below, and the sow asks nothing once it has been walked -- so a Library,
+  // whose question is asked after the turn is resolved, lit all eight tiles and none of them
+  // took the press. The building could not be used on a served board at all, and nothing said
+  // so: the question opened, an acolyte came up, and Cancel was the only press that did
+  // anything. Played on 31 December 2026; the Inquisition and the Dormitory ask before the sow
+  // and were never caught by it. A tile the question did not light falls through, as it did.
+  if (MOVE && moveClick(slug)) return;
   if (sowAsksHere() && sowClick(slug)) return;
   lookAtDuty(slug);
 }

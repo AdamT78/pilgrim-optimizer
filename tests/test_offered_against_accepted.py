@@ -211,11 +211,17 @@ def test_the_two_agree_over_a_wider_slice(folder) -> None:
 # hired and has not paid a fee. `bank_hire_market_construct_substitution_001` offers four more,
 # and one of them leaves a position the walk had not stood in -- the Bank spent on the sale --
 # with 29 turns to count. Nothing is left out that was not, and nothing is without a name.
+#
+# AND 49 POSITIONS, 48 STEPS AND 2463 TURNS MORE WITH
+# `dormitory_inquisition_and_library_on_a_full_board`, written for the board on 31 December
+# 2026: a seat holding all three, and every position its Dormitory, its Inquisition and then
+# its Library lead to. Measured on its own it is exactly those three figures, and nothing in
+# it is left out.
 SAVED_POSITIONS = {
     audit.LEFT_OUT_DEARER: 71,
-    "positions": 4645,
-    "steps offered": 87860,
-    "turns offered": 277485,
+    "positions": 4694,
+    "steps offered": 87908,
+    "turns offered": 279948,
 }
 
 

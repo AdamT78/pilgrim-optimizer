@@ -214,14 +214,18 @@ def test_a_name_and_the_offers_never_disagree_over_any_saved_position() -> None:
             for tile in tiles.values():
                 for reading in tile["resolutions"].values():
                     seen[reading["refusal"]] += 1
+    # AND ONE POSITION MORE, 31 December 2026: `dormitory_inquisition_and_library_on_a_full_board`,
+    # written for the board. Measured on its own it is four sows, seventeen actions asked and
+    # all seventeen open, and twelve steps -- which is the whole of what moved, so nothing
+    # closed that was open and nothing saved before it changed.
     assert dict(counted) == {
-        "positions": 355,
-        "sows": 754,
+        "positions": 356,
+        "sows": 758,
         "sows the board sends as the plain sow": 111,
-        "actions asked": 2168,
-        "open": 1646,
+        "actions asked": 2185,
+        "open": 1663,
         "closed": 522,
-        "steps asked": 682,
+        "steps asked": 694,
     }, dict(counted)
     # AND WHICH NAMES THE CORPUS WITNESSES, so the ones it does not are known and not assumed.
     # The two a tile's cost gives are built by hand below; nothing saved reaches them.
