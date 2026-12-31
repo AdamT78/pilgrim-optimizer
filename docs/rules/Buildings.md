@@ -232,6 +232,38 @@ Scope details:
   - `give_alms_donate_building`
   - tithe
 
+Holding rule:
+
+- the Mill waives the spending and not the holding: every wheat the action requires must be in
+  the seat's hand, waived or not
+- so a Mill alone ordains once on one wheat, twice on two, three times on three (spending the
+  third), and not at all on none
+
+Mill and Bank together at Ordination (ruled 31 December 2026):
+
+1. The Mill makes one Ordain free for each wheat the seat holds, up to two. That wheat stays
+   in the seat's hand.
+2. Every other Ordain is an ordinary paid one, at 1 wheat. Wheat held for the Mill cannot also
+   be the wheat that is paid.
+3. The Bank may pay those ordinary Ordains in silver, exactly as it would with no Mill. Silver
+   never counts as wheat held.
+
+The Bank only ever touches a payment and never the holding, and a Mill can only help: a seat
+holding no wheat pays what a seat with no Mill pays.
+
+```text
+Wheat held | 1 Ordain | 2 Ordains | 3 Ordains          (Mill and Bank, 4 silver)
+0          | 1 silver | 2 silver  | 3 silver
+1          | free     | 1 silver  | 2 silver
+2          | free     | free      | 1 silver
+3          | free     | free      | 1 wheat or 1 silver
+```
+
+In the engine this is `Price` in `pilgrim/rules/payment.py`: what the Bank buys comes off
+first, and the Mill is asked only about the wheat still to be shown. It replaces a ruling of
+30 December 2026 that stopped such a seat at one Ordain; the record is in
+`ui/board_v2/docs/buildings_brief.md`, "The Mill and the Bank at Ordination".
+
 Event semantics:
 
 - hired Mill emits `BUILDING_HIRED` before `BUILDING_BONUS`
@@ -454,7 +486,8 @@ Beside other buildings (ruled 27 and 28 December 2026):
 
 Current legal-generation scope:
 
-- Ordination wheat costs (after any Mill waiver)
+- Ordination wheat costs: the Ordains a Mill does not cover -- see "Mill and Bank together at
+  Ordination" above
 - Construct stone costs (`construct_building`, `construct_building_and_road_deferred`)
 - no zero-substitution variants
 - no Bank variants for pure reward/no-cost actions
@@ -485,7 +518,7 @@ a duty cost and a hire fee together.
 |---|---|---|---:|---:|---|
 | Construct Building | stone | yes | 103 | 4 | every offer spends stone; four carry the substitution |
 | Construct Building + Road | stone | yes | 68 | 0 | admitted by the same rule, and no position in either corpus affords the Bank alongside it |
-| Ordination | wheat, 1 a step | yes | 202 | 20 | 297 steps spend wheat across those offers; the Bank is applied before the Mill |
+| Ordination | wheat, 1 a step | yes | 202 | 20 | 297 steps spend wheat across those offers; the Bank pays the Ordains a Mill does not cover |
 | Give Alms (paid) | wheat given | no | 458 | 0 | 210 offers spend wheat, and each one the Bank could pay lands where another split already lands -- refused as the same turn twice |
 | Taxation, Tithe, Allocation | nothing | -- | 561, 1903, 2232 | 0 | no resource of their own |
 | Produce, Clerical, Build Roads | nothing | -- | 626, 423, 445 | 0 | roads turn out to cost no stone at all |
