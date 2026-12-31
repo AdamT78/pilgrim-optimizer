@@ -14,6 +14,7 @@ from pilgrim.io.board.offers import (
     capture_answers,
     capture_offers,
     capture_step_moves,
+    capture_step_trades,
     oblate_in_progress,
 )
 from pilgrim.io.board.round_end import capture_round_end
@@ -30,6 +31,7 @@ __all__ = [
     "capture_offers",
     "oblate_in_progress",
     "capture_step_moves",
+    "capture_step_trades",
     "capture_round_end",
     "capture_seats",
     "capture_sow",

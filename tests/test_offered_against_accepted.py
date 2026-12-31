@@ -203,11 +203,19 @@ def test_the_two_agree_over_a_wider_slice(folder) -> None:
 # AND ONE POSITION AND 306 TURNS MORE WITH `kogge_and_cloisters_on_a_full_board`, written for
 # the board on 30 December 2026: a seat holding both with two acolytes in the City, and every
 # sow the two can carry between them. No step, and nothing left out.
+#
+# AND ONE POSITION, 22 STEPS AND 29 TURNS MORE ONCE THE BANK COULD PAY A BREWERY'S WHEAT,
+# 31 December 2026, measured file by file against the tree before it. Four files moved and no
+# other. The three season-end positions hold a Bank and a Brewery on one market and offer six
+# steps more apiece: the sale paid in the Bank's silver, in the windows where the Bank has been
+# hired and has not paid a fee. `bank_hire_market_construct_substitution_001` offers four more,
+# and one of them leaves a position the walk had not stood in -- the Bank spent on the sale --
+# with 29 turns to count. Nothing is left out that was not, and nothing is without a name.
 SAVED_POSITIONS = {
     audit.LEFT_OUT_DEARER: 71,
-    "positions": 4644,
-    "steps offered": 87838,
-    "turns offered": 277456,
+    "positions": 4645,
+    "steps offered": 87860,
+    "turns offered": 277485,
 }
 
 

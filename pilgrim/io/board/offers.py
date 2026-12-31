@@ -29,11 +29,17 @@ from __future__ import annotations
 import dataclasses
 from typing import Any
 
-from pilgrim.model.actions import BuildingRelocationStep, FullTurnAction, action_id
+from pilgrim.model.actions import (
+    BuildingConversionStep,
+    BuildingRelocationStep,
+    FullTurnAction,
+    action_id,
+)
 from pilgrim.model.enums import EventType
 from pilgrim.rules.special_activities import allocation_outcome
 from pilgrim.rules.sow_routes import walks_reaching
 from pilgrim.rules.transition import (
+    conversion_step_trade,
     relocation_step_move,
     roads_in_construct_plan,
     turn_step_id,
@@ -307,6 +313,25 @@ def capture_step_moves(state, config, steps) -> dict[str, dict[str, Any]]:
         turn_step_id(step): dict(zip(("from", "to"), relocation_step_move(state, config, step)))
         for step in steps
         if isinstance(step, BuildingRelocationStep)
+    }
+
+
+def capture_step_trades(state, config, steps) -> dict[str, dict[str, Any]]:
+    """What each offered conversion hands over and what it brings in.
+
+    THE DIRECTION IS NOT THE TRADE, for the reason a relocation's answer is not its move. A step
+    says `sell_wheat_for_silver` and an amount; that it costs one wheat and pays two silver is
+    the Brewery's rule, and with a Bank in hand the same step may cost a silver instead. The
+    board frames the stocks a trade moves and says the trade on its line, so it is told which
+    and how many rather than reading them off a name.
+
+    KEYED ON THE DECISION ID and merged by the server, as the moves are. A step that is not a
+    conversion is not in here at all.
+    """
+    return {
+        turn_step_id(step): conversion_step_trade(state, config, step)
+        for step in steps
+        if isinstance(step, BuildingConversionStep)
     }
 
 

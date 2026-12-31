@@ -367,6 +367,11 @@ def _bought_with_silver(taken) -> dict:
         details = dict(event.details)
         if details.get("action") != "payment_substitution":
             continue
+        # AND NOT A SALE THE BANK PAID FOR EARLIER IN THE TURN. The turn's events hold every
+        # step before the action, and a Brewery's wheat settled in silver is the Bank's event
+        # too -- marked with the building it paid for. It is not this duty's cost.
+        if details.get("paid_for"):
+            continue
         return {
             "resource": details.get("replaced_resource"),
             "amount": int(details.get("silver_amount", 0) or 0),

@@ -522,6 +522,50 @@ def test_a_relocations_move_reaches_the_page_beside_the_step(call, monkeypatch):
         "a move was attached to a step it is not about: %s" % carried)
 
 
+def test_a_conversions_trade_reaches_the_page_beside_the_step(call, monkeypatch):
+    """Falsified by projecting the trade and never putting it in the payload.
+
+    THE OTHER PROJECTION THE SHELL JOINS ONTO A STEP, and for the reason a relocation's move
+    is: a conversion's direction is a name, and what it hands over and brings in is the
+    building's rule. The projection is held where it lives --
+    `tests/test_a_trade_is_hired_and_then_made.py` -- and this holds the join: keyed on the
+    decision the trade is about, beside a move where a step has both, and on no other step.
+
+    STUBBED, FOR THE MOVE'S REASON: what the shell has to get right is the join.
+    """
+    from tools.board_server import server as shell
+
+    call("/start", {"player_count": 2, "seed": 404})
+    steps = []
+    for _ in range(60):
+        offered = call("/actions.json")[1]
+        steps = offered["turn_step"]
+        if len(steps) > 1:
+            break
+        pool = offered["action"]
+        assert pool, "the game ran out of actions before two committed steps were offered"
+        call("/decide", {"kind": "action", "decision_id": pool[0]["decision_id"]})
+    assert len(steps) > 1, (
+        "no position in this game offered two committed steps, so a spread would read as a join")
+
+    first = steps[0]["decision_id"]
+    second = steps[1]["decision_id"]
+    trade = {"gives": {"resource": "wheat", "amount": 1},
+             "gets": {"resource": "silver", "amount": 2}, "bank": None}
+    move = {"from": 0, "to": 5}
+    monkeypatch.setattr(shell, "capture_step_trades",
+                        lambda *a, **k: {first: trade, "turn_step:not:here": trade})
+    monkeypatch.setattr(shell, "capture_step_moves", lambda *a, **k: {first: move})
+    after = {one["decision_id"]: one for one in call("/actions.json")[1]["turn_step"]}
+    assert after[first].get("trade") == trade and after[first].get("moves") == move, (
+        "a step with a trade and a move carries %s" % {
+            key: after[first].get(key) for key in ("trade", "moves")})
+    assert "trade" not in after[second] and "moves" not in after[second], (
+        "a trade was attached to a step it is not about: %s" % after[second])
+    assert set(after) == {one["decision_id"] for one in steps}, (
+        "the join added or dropped a step: %s" % sorted(after))
+
+
 def test_a_route_that_does_not_exist_says_so(call):
     for route, body in (("/nope", None), ("/nope", {})):
         code, said = call(route, body)

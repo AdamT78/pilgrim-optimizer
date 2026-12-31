@@ -771,7 +771,7 @@
       },
       "reachable_committed_step_scan": {
         "additional_target_hire_windows": [],
-        "states_examined": 52
+        "states_examined": 65
       },
       "scenario": "scenarios/bank_hire_market_construct_substitution_001.json"
     },
@@ -10449,7 +10449,7 @@
           "turn_steps_count": 11
         },
         "scenario": "scenarios/bank_hire_market_construct_substitution_001.json",
-        "states_examined": 52
+        "states_examined": 65
       },
       {
         "first_later_hire_window": {

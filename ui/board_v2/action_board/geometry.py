@@ -1634,20 +1634,32 @@ LINES = {
     # nothing more, and for the Bank's silver, because the press is the same gesture; which card
     # it is on is what says what it does.
     "useThis": "Use this building this turn",
-    # AND A COMMITTED STEP'S OWN WORDS. The engine names a conversion `buy_wheat`; the board says
-    # it the way the rest of this page says things, and the wording lives here so the row and the
-    # status line cannot drift. One line per direction the engine offers, named for the direction
-    # rather than for the card, because two cards share none of them.
-    "stepUse": "Use this building now",
-    "stepAmount": "amount: %s",
-    "stepSend": "Commit",
-    "step_buy_wheat": "buy wheat",
-    "step_sell_wheat": "sell wheat",
-    "step_buy_stone": "buy stone",
-    "step_sell_stone": "sell stone",
-    "step_buy_piety": "buy piety",
-    "step_sell_piety": "sell piety",
-    "step_sell_wheat_for_silver": "sell wheat for silver",
+    # AND A TRADE, SAID ON THE LINE WHILE IT IS ASKED ON THE COUNTERS. The four buildings that
+    # trade had a row of buttons on their card -- "Use this building now", a word for each
+    # direction, an amount pressed up and "Commit" -- which was the last place on the board a
+    # payment was not answered on the player's own stocks. Ruled 30 December 2026: the hire mark
+    # or the bolt opens the trade, the counters answer it, and Confirm sends it.
+    #
+    # NO WORD FOR A DIRECTION ANY MORE. The engine names one `buy_wheat` and says what it hands
+    # over and brings in; the line says those, so "1 wheat for 1 silver" needs nothing here but
+    # its frame. See `conversion_step_trade`.
+    #
+    # WHERE THE TRADE GOES EITHER WAY AND NOTHING IS PRESSED YET: the rate, and the gesture.
+    "tradeEither": "%s: %s for %s, either way \u2014 press the one you want more of",
+    # AND WHERE ONLY ONE WAY IS OPEN -- no silver to buy with, or nothing to sell -- the one
+    # counter that takes the press is named.
+    "tradeOneWay": "%s: %s for %s \u2014 press %s, once for each",
+    # AND ONCE SOMETHING IS PRESSED, THE TRADE AS IT STANDS and the control that sends it.
+    "tradeMade": "%s: %s for %s \u2014 Confirm",
+    # AND THE BREWERY'S, WHICH ASKS NOTHING UNLESS A BANK IS IN HAND: one wheat for two silver is
+    # the whole of it, and it goes at the press. With a Bank the wheat may be a silver instead,
+    # and that is asked the way a fee is -- the same two pieces, `hirePayOr` and `hirePayWith`,
+    # with what the sale pays after them. Agreed with the player:
+    # "Brewery: 1 wheat, or 1 silver with your Bank, for 2 silver -- press one".
+    "tradePressOne": "%s: %s, for %s \u2014 press one",
+    # AND WHAT THE CARD OF A TRADING BUILDING SAYS ONCE ITS HIRE IS PAID AND ITS TRADE NOT YET
+    # MADE, in the place it quoted the fee. An owner's says "Yours -- free to use".
+    "tradeHired": "Hired for this turn \u2014 free to use",
     # WHAT THE BANK'S HOLDER READS ON ITS CARD, in the place every other card of theirs says
     # "free to use". The corner is empty -- the Bank is paid with on the player's own counters --
     # so the card says where.
@@ -1977,6 +1989,16 @@ def art_slots() -> dict:
 # reads that tuple out of the engine and fails here if the two ever differ.
 COUNTER_BUILDINGS: tuple[str, ...] = ("bank",)
 
+# AND WHICH BUILDINGS TRADE, which is the four whose corner opens a question on the player's own
+# counters rather than taking an effect whole. The page needs the list for the reason it needs
+# the acts': a holder's Grain Store with nothing to trade still carries its bolt, grey, and no
+# step is on offer to say so.
+#
+# SPELLED HERE AND HELD TO THE ENGINE BY A GUARD, as the list above is and for its reason.
+# `test_the_buildings_that_trade_are_the_engines_own` reads TRADE_BUILDING_IDS and fails here
+# if the two differ.
+TRADE_BUILDINGS: tuple[str, ...] = ("brewery", "grain_store", "indulgences", "stone_yard")
+
 
 def as_dict() -> dict:
     """Everything the page needs, as one JSON-able object.
@@ -2123,6 +2145,7 @@ def as_dict() -> dict:
         "sowPhase": SOW_PHASE,
         # AND WHICH ARE PAID WITH ON THE COUNTERS, carried the same way and for the same reason.
         "counterBuildings": list(COUNTER_BUILDINGS),
+        "tradeBuildings": list(TRADE_BUILDINGS),
         "lines": dict(LINES),
         "refusals": dict(REFUSALS),
     }

@@ -156,6 +156,22 @@ SINGLE_ACT_BUILDING_IDS: frozenset[str] = frozenset(
     }
 )
 
+# AND THE FOUR WHOSE EFFECT IS A TRADE, NAMED BECAUSE THEY ARE THE REST OF THAT DISTINCTION.
+#
+# A TRADE IS MADE ONCE A TURN, AND ITS HIRE IS PAID BEFORE IT IS MADE. The Grain Store, the Stone
+# Yard and Indulgences buy or sell at one for one, any amount and either way; the Brewery sells
+# one wheat for two silver and asks nothing. Their hire used to travel inside the trade -- one
+# step that paid the fee and converted -- which made them the last buildings whose fee was not
+# paid at the press that took them. Ruled 30 December 2026: the fee is paid at the press, for
+# these as for every other, and the trade follows from a building then in hand.
+#
+# A SET FOR THE SAME REASON THE ACTS ARE ONE: a card says "this is mine to trade with" when
+# nothing is on offer to prove it -- an owner's Grain Store with nothing to sell and no silver
+# still carries its bolt, grey.
+TRADE_BUILDING_IDS: frozenset[str] = frozenset(
+    {"brewery", "grain_store", "indulgences", "stone_yard"}
+)
+
 # A PERMITTER'S EFFECT IS A PERMISSION, NOT AN ACT. Using one does not spend it: it widens what
 # the rest of the turn may do, so a second look must find it still in effect rather than already
 # used. That is the whole difference between the two reasons this file can now give.
@@ -956,6 +972,16 @@ def building_ability_in_turn(
     )
     if building_key not in buildings_with_spent_turn_abilities(state):
         return source
+    if (
+        building_key in TRADE_BUILDING_IDS
+        and building_key not in state.turn_progress.used_buildings
+    ):
+        # HIRED, AND ITS TRADE STILL TO MAKE. A building that trades is spent by its trade and
+        # not by its hire -- the hire is a step of its own and the trade follows from a building
+        # in hand. "Already used" here told a player the Grain Store they had just paid for was
+        # spent, over a bolt lit to trade with it. Usable, and nothing more to pay: the lookup
+        # above may call the fee unaffordable now that it has been paid.
+        return replace(source, usable=True, reason="")
     reason = used_building_ability_reason(building_key)
     if (
         building_key in HIRED_FOR_THE_TURN_BUILDING_IDS

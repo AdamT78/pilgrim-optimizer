@@ -2000,6 +2000,50 @@ two that drove `outnumberedHere` were replaced by the closure's own.
   Every figure is an ordinary one; the paler look stays the Scriptorium's. The Cloisters' two
   sentences in `SOW_ASKS` were reworded with it.
 
+### A trade is asked on the counters
+
+**31 December 2026.** The four buildings that trade -- `TRADE_BUILDING_IDS` in
+`pilgrim/rules/buildings.py`, held to `GEO.tradeBuildings` by a guard -- had a row of buttons
+on the card and their hire's fee inside the trade. Both are gone.
+
+**The engine, three additions and one correction.**
+
+- `turn_steps(..., hires_for_the_turn=True)` also offers the HIRE of a trading building as a
+  `BuildingActivationStep`, one per way of paying that leaves something to trade. The older
+  conversion from a hired source is still offered beside it and is what a recording replays.
+  After the hire, `_hired_by_a_step_this_turn` answers yes -- read off `hired_buildings` and
+  `used_buildings` together, because for these four a name in `used_buildings` means the trade
+  is made -- so every conversion is then offered from `own_active` with nothing to pay.
+- `BuildingConversionStep.bank_replaced_resource` names goods the Bank's silver was handed
+  over for. `_sale_paid_in_the_banks_silver` decides it from the rate: a sale that comes to
+  nothing is not offered.
+- `conversion_step_trade(state, config, step)` returns `{gives, gets, bank}` by applying the
+  step. `capture_step_trades` projects it and the server joins it onto the step as `trade`,
+  beside `moves`.
+- `_the_banks_transaction_is_spent` reads the Bank's own payment event as well as a hire it
+  paid for. `building_ability_in_turn` no longer calls a trading building spent by its hire.
+
+**The page.** `S.trade = {building, gets, amount}` beside `S.step`, which lost its direction
+and amount. The corner takes a card on the market as it takes any other; `sendTheStep`
+remembers that a trade follows, and `goOnToTheTrade` -- run where a decision's answer is
+taken, after the position is drawn -- puts the card back on screen and opens it. For a card
+in hand `takeStepOf` goes to `openTheTrade` directly.
+
+- `tradeAsk()` is the question: of the card on screen, by the column that is playing, from
+  the conversions a building IN HAND offers. `oneTrade` sorts the Brewery from the rest.
+- One trade with one way to pay goes at once. One trade with two ways frames the stocks that
+  could pay (`tradeWants`) and a press sends it. Many trades are pressed up: `tradeAfterPress`
+  allows one more of the stock being gathered where some trade on offer brings in that many,
+  and one back on the stock being handed over; `tradeToSend` is what the Confirm sends.
+- `PAYMENTS` has a fourth entry, between the fee and the Bank. `tradeLine` is said under a
+  fee and over a card's relocation; `confirmable`, `confirmCue` and `advancePhase` each ask
+  about a trade first.
+- A capture listener puts the trade down on a press anywhere but `TRADE_KEEPS`. A trade has
+  no moment of the turn to pass, so nothing else would.
+
+`drawStepPresses` and the six functions it used are removed, with their styling and their
+ten lines of wording.
+
 ## How the board narrows: the seam, before and after
 
 The board's whole method is narrowing — filter the engine's offers by what has been answered and
