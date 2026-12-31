@@ -2216,9 +2216,12 @@ never asks for those -- it reads `/sow.json` bare -- so that path is reached onl
 `RECORDED SOW` button in the left panel, which walks the recordings captured per scenario.
 It is not dead and it is not how the game is played; whether it goes is the designer's call.
 
-**THE WORDING IS BORROWED.** The Library's sentence is approved: "One Acolyte may leave the
-City for a Duty tile or your Abbey". The Dormitory's -- "One Acolyte may come home" -- is not:
-it does not say that home is the City.
+**THE WORDING IS THE DESIGNER'S.** The Library's sentence was approved as it stood: "One
+Acolyte may leave the City for a Duty tile or your Abbey". The Dormitory's read "One Acolyte
+may come home -- press the Duty tile they leave", which never said that home is the City;
+ruled 31 December 2026, it is the Inquisition's sentence turned round: **"One Acolyte may
+return to the City from a Duty tile"**. The recorded sow's own sentence for a return, which
+only the `RECORDED SOW` button reaches, still reads "may come home".
 
 ### Build Roads is not wired
 
