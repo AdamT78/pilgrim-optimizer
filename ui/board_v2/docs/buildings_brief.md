@@ -1184,6 +1184,10 @@ The two questions are `carriedHere` and `ghostedHere`, asked by `drawFigures` fo
 column; which tile carries Taxation is read off the boxes by `taxationSlug()`. The darker robe
 is a placeholder -- `.fig.carried`, the robe at 66% -- until the figure has a cut of its own.
 
+**A POSITION TO PRESS THE PAIR ON:** `A Scriptorium and a Customs House` in the board's list,
+the seat outnumbered on Taxation and on Produce and level on Give Alms, with a guard on its
+note.
+
 ### The Bank: what is left, in order
 
 **REWRITTEN 27 DECEMBER 2026, AFTER THE BANK WAS DRIVEN END TO END.** The list that stood here was

@@ -1858,6 +1858,68 @@ def test_the_dormitory_inquisition_and_library_position_offers_what_its_note_des
         "%d that leave somebody to send and %d that do not" % (sent, nobody))
 
 
+def test_the_scriptorium_and_customs_house_position_stands_where_its_note_says():
+    """Falsified by a position whose note describes a board the seat is not standing on.
+
+    THE NOTE SAYS WHERE EVERYBODY STANDS AND WHAT A TAXATION THEN TAKES. One acolyte on each of
+    four tiles, the other seat ahead on two of them and level on a third -- which is what makes
+    the two buildings worth holding together: without them the seat is outnumbered where it
+    wants to tax. And every Taxation on offer takes three resources, the most a Taxation can,
+    because the Customs House hands over the majority on every tile the seat stands on.
+
+    BOTH BUILDINGS HAVE TO BE THE SEAT'S TO USE, which is the engine's to say and is what the
+    board reads to draw the dark robes and the ghosts at all.
+
+    Falsify: take either building off the seat's board; move the seat off the Taxation tile;
+    give the other seat fewer acolytes than the note says.
+    """
+    from pilgrim.io import scenarios
+    from pilgrim.model.actions import FullTurnAction, action_id
+    from pilgrim.model.enums import PlayerId
+    from pilgrim.rules.transition import (
+        a_customs_house_is_in_play,
+        a_scriptorium_is_in_play,
+        apply_action,
+        legal_actions,
+    )
+    from tools.board_server import positions
+
+    one = positions.the("scriptorium_and_customs_house")
+    loaded = scenarios.load_scenario(one.path)
+    state, config = loaded.state, loaded.config
+    seat = state.active_player
+    mine = tuple(state.player_vector(seat))
+    produce, give_alms, allocation, taxation = 1, 5, 7, 8
+    assert mine == (0, 1, 0, 0, 0, 1, 0, 1, 1), (
+        "the note says one acolyte each on Produce, Give Alms, Allocation and Taxation, and "
+        "the seat's stand at %s" % (mine,))
+    theirs = [tuple(state.player_vector(PlayerId(index)))
+              for index in range(state.player_count) if PlayerId(index) != seat]
+    assert len(theirs) == 1, "the note speaks of one other seat and there are %d" % len(theirs)
+    theirs = theirs[0]
+    assert theirs[taxation] > mine[taxation] + 1, (
+        "the other seat does not outnumber this one on Taxation even after a sow onto it: %s"
+        % (theirs,))
+    assert theirs[produce] > mine[produce] and theirs[give_alms] == mine[give_alms], (
+        "the other seat is not ahead on Produce and level on Give Alms: %s" % (theirs,))
+    assert theirs[allocation] == 0, theirs
+
+    assert a_scriptorium_is_in_play(state, config), "the seat has no Scriptorium to count with"
+    assert a_customs_house_is_in_play(state, config), "the seat has no Customs House to use"
+
+    taken = set()
+    before = state.player_state(seat).resources
+    for turn in legal_actions(state, config):
+        if not isinstance(turn, FullTurnAction) or ":action:taxation" not in action_id(turn):
+            continue
+        after = apply_action(state, turn, config).state.player_state(seat).resources
+        taken.add((after.stone + after.silver + after.wheat)
+                  - (before.stone + before.silver + before.wheat))
+    assert taken == {3}, (
+        "a Taxation here does not take three resources every way it can be taken: %s"
+        % (sorted(taken),))
+
+
 def test_a_position_that_shows_a_building_has_that_building_already_arrived(call):
     """Falsified by a board whose named building has not been dealt yet.
 

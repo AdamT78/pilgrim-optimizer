@@ -1,0 +1,99 @@
+{
+  "scenario_id": "scriptorium_and_customs_house_on_a_full_board",
+  "root_player_id": 0,
+  "opponent_model": {
+    "type": "sandbox_active_player_max"
+  },
+  "player_count": 4,
+  "setup_file": "configs/setups/basic_mancala_sandbox.json",
+  "initial_state": {
+    "building_market": [
+      "chapel",
+      "chapter_house",
+      "confession_box",
+      "guild",
+      "brewery",
+      "cloisters",
+      "dormitory",
+      "grain_store",
+      "inquisition",
+      "kogge"
+    ],
+    "players": {
+      "player_one": {
+        "resources": {
+          "stone": 1,
+          "silver": 2,
+          "wheat": 2
+        },
+        "workforce": {
+          "mancala": [
+            0,
+            1,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1,
+            1
+          ],
+          "village": 2,
+          "abbey": 1
+        },
+        "player_board_slots": {
+          "active_buildings": [
+            "customs_house",
+            "scriptorium"
+          ],
+          "donated_buildings": [],
+          "cardinal_favor_tiles": 0
+        }
+      },
+      "player_two": {
+        "resources": {
+          "stone": 1,
+          "silver": 1,
+          "wheat": 1
+        },
+        "workforce": {
+          "mancala": [
+            0,
+            2,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            3
+          ],
+          "village": 0,
+          "abbey": 0
+        }
+      }
+    },
+    "building_availability": {
+      "customs_house": 2,
+      "scriptorium": 3,
+      "chapel": 4,
+      "chapter_house": 5,
+      "confession_box": 6,
+      "guild": 7,
+      "brewery": 8,
+      "cloisters": 9,
+      "dormitory": 10,
+      "grain_store": 11,
+      "inquisition": 12,
+      "kogge": 13
+    },
+    "timing": {
+      "absolute_turn": 5,
+      "round_number": 3,
+      "season_number": 1,
+      "turn_in_round": 1
+    },
+    "merchant_board_position": 1,
+    "completed_rounds": 2
+  }
+}

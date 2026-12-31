@@ -217,11 +217,16 @@ def test_the_two_agree_over_a_wider_slice(folder) -> None:
 # 2026: a seat holding all three, and every position its Dormitory, its Inquisition and then
 # its Library lead to. Measured on its own it is exactly those three figures, and nothing in
 # it is left out.
+#
+# AND ONE POSITION AND 106 TURNS MORE WITH `scriptorium_and_customs_house_on_a_full_board`,
+# written for the board the same day: a seat holding the two passive buildings, neither of which
+# is a step, so no step is added and no position is walked into. Measured on its own it is
+# exactly those two figures, and nothing in it is left out.
 SAVED_POSITIONS = {
     audit.LEFT_OUT_DEARER: 71,
-    "positions": 4694,
+    "positions": 4695,
     "steps offered": 87908,
-    "turns offered": 279948,
+    "turns offered": 280054,
 }
 
 

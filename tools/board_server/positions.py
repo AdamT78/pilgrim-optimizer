@@ -217,6 +217,20 @@ THE_POSITIONS: tuple[Position, ...] = (
         "Duty tile or to your Abbey. A sow out of the City followed by a Tithe leaves the "
         "City empty, and then the Library has nobody to send.",
         file="dormitory_inquisition_and_library_on_a_full_board.json", shows="dormitory"),
+    # THE TWO PASSIVE BUILDINGS IN ONE HAND, WHERE BOTH WOULD CHANGE THE SAME TILE. The
+    # Scriptorium adds one to the count on every duty tile the seat stands on and the Customs
+    # House hands over the Taxation majority outright, so on a Taxation the second leaves the
+    # first nothing to do -- and the board draws a tile dark or ghosted and never both. Asked
+    # for on 31 December 2026, with that rule built, so the pair could be pressed.
+    Position(
+        "scriptorium_and_customs_house", "A Scriptorium and a Customs House",
+        "The seat to act owns both, with one acolyte each on Produce, Give Alms, Allocation "
+        "and Taxation. The other seat outnumbers it on Taxation and on Produce and is level "
+        "on Give Alms. Its figure on Taxation is dark and the other three tiles carry a "
+        "ghost. Choose Taxation and every one of its figures goes dark, the ghosts go, and "
+        "Taxation takes three resources. Choose anything else and the ghosts stay where "
+        "they were.",
+        file="scriptorium_and_customs_house_on_a_full_board.json", shows="customs_house"),
     Position(
         "alms_four", "The Alms track at row 4",
         "A disc resting on row 4, the second of the three reward rows. For drawing the track "
