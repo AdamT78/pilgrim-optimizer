@@ -1799,6 +1799,65 @@ def test_the_kogge_and_cloisters_position_offers_the_sows_its_note_describes():
             "the position offers no turn with %s: %s" % (said, dict(carried)))
 
 
+def test_the_dormitory_inquisition_and_library_position_offers_what_its_note_describes():
+    """Falsified by a position whose note describes moves the engine does not offer there.
+
+    THE NOTE NAMES THREE BUILDINGS AND SAYS WHEN EACH ONE ASKS. So before the sow the Dormitory
+    has to offer a return from each of the two tiles the note names and from nowhere else, and
+    the Inquisition a move out of the City to every Duty tile; and after a turn the Library has
+    to offer the eight tiles AND the Abbey, which is the answer that had no press.
+
+    AND THE NOTE'S LAST SENTENCE IS A CLAIM TOO. A sow out of the City followed by a Tithe
+    leaves nobody there to send, so those turns offer the Library nothing -- and every other
+    turn offers all nine. Both halves are counted, so neither can go quiet.
+
+    Falsify: take a building off the seat's board; empty the City; stand nobody on a tile.
+    """
+    from pilgrim.io import scenarios
+    from pilgrim.model.actions import FullTurnAction, action_id
+    from pilgrim.rules.transition import apply_action, legal_actions, turn_steps
+    from tools.board_server import positions
+
+    one = positions.the("dormitory_inquisition_library")
+    loaded = scenarios.load_scenario(one.path)
+    state, config = loaded.state, loaded.config
+    seat = state.player_state(state.active_player)
+    assert tuple(seat.workforce.mancala) == (2, 0, 1, 0, 0, 1, 0, 0, 0), (
+        "the note says two in the City, one on Clerical and one on Give Alms, and the seat's "
+        "stand at %s" % (seat.workforce.mancala,))
+
+    def asked(position, building):
+        return sorted(str(step.selected_position) for step in turn_steps(position, config)
+                      if getattr(step, "building_id", None) == building)
+
+    assert asked(state, "dormitory") == ["2", "5"], (
+        "the Dormitory does not offer a return from Clerical and from Give Alms alone: %s"
+        % (asked(state, "dormitory"),))
+    assert asked(state, "inquisition") == [str(tile) for tile in range(1, 9)], (
+        "the Inquisition does not offer every Duty tile: %s" % (asked(state, "inquisition"),))
+    assert asked(state, "library") == [], (
+        "the Library is offered before the turn it follows: %s" % (asked(state, "library"),))
+
+    everywhere = [str(tile) for tile in range(1, 9)] + ["abbey"]
+    sent, nobody = 0, 0
+    for turn in legal_actions(state, config):
+        if not isinstance(turn, FullTurnAction):
+            continue
+        landed = apply_action(state, turn, config).state
+        mine = landed.player_state(state.active_player)
+        # TWO THINGS TAKE THE QUESTION AWAY AND BOTH ARE READ OFF THE BOARD THE TURN LEAVES: an
+        # empty City, and a Library given to the Alms table by the turn itself.
+        emptied = mine.workforce.mancala[0] == 0
+        given = "library" not in mine.player_board_slots.active_buildings
+        after = asked(landed, "library")
+        assert after == ([] if (emptied or given) else everywhere), (
+            "after %s the Library offers %s" % (action_id(turn), after))
+        sent, nobody = sent + (not (emptied or given)), nobody + emptied
+    assert sent > 0 and nobody > 0, (
+        "the position holds only one of the two kinds of turn its note describes: "
+        "%d that leave somebody to send and %d that do not" % (sent, nobody))
+
+
 def test_a_position_that_shows_a_building_has_that_building_already_arrived(call):
     """Falsified by a board whose named building has not been dealt yet.
 

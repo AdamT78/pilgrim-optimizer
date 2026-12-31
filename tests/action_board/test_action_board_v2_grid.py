@@ -2690,6 +2690,10 @@ def test_a_mark_is_part_of_the_tile_it_sits_on(tmpl, geo):
         # AND THE TILE'S OWN PRESS BESIDE IT, because the rule is a PAIR: the icon looks and the
         # box above the line lifts. Asserting only the first half would pass a board where
         # nothing lifts at all.
+        # AND NO CARD IS ASKING, which is the board every case here stands on. A card's own
+        # question takes the tile's press before the sow is asked anything -- that dispatch has
+        # a guard of its own, beside the relocation's.
+        "var MOVE = null; function moveClick(){ return false; }",
         _function(tmpl, "pickDuty"),
         "function dutyOf(){ return {}; }",
         _the_press(tmpl),
@@ -4746,7 +4750,11 @@ def _the_wheel_as_a_ring(tmpl):
         "var MOVE = %s;" % _decl(tmpl, "MOVE"),
         "function report(){} function setStatus(){} function sfx(name){ SAID.push(name); }",
         "function sfxWake(){} function sowDraw(){ DREW++; }",
-        "function drawRoundPanel(){} function drawPlayerBoard(){}",
+        # THE COLUMN IS COUNTED AND NOT DRAWN. The Abbey lights in the acting seat's column, which
+        # the wheel's own redraw never touches -- so whether the question had the column drawn
+        # again is the thing to witness, and what the column then draws is allocCell's guard.
+        "var COLUMN = 0;",
+        "function drawRoundPanel(){} function drawPlayerBoard(){ COLUMN++; }",
         "function sendDecision(kind, id){ SENT.push(kind + ' ' + id); }",
         # THE RING: nought is the City and the eight duty tiles follow it, which is the engine's
         # own numbering. The Abbey is a place with no tile, and sowSlug says so by having none.
@@ -4769,6 +4777,7 @@ def _the_wheel_as_a_ring(tmpl):
         "var ABBEY = %s;" % _decl(tmpl, "ABBEY"),
         _function(tmpl, "movePlaces"),
         _function(tmpl, "movePlaceKey"),
+        _function(tmpl, "drawTheAbbeysOffer"),
         _function(tmpl, "openTheMove"),
         _function(tmpl, "moveClick"),
         _function(tmpl, "closeTheMove"),
@@ -4901,6 +4910,266 @@ def test_a_relocation_is_asked_on_the_wheel_and_the_acolyte_comes_up_to_ask_it(t
     assert got["answerApartFromTheLift"]["hand"] == 1, (
         "nobody was lifted for a step whose origin is not the tile pressed: %s"
         % (got["answerApartFromTheLift"],))
+
+
+def _a_librarys_steps():
+    """The nine steps a held Library offers once a turn is resolved: the eight tiles and the Abbey."""
+    tiles = ["{building: 'library', source: 'own_active', direction: null, amount: null,"
+             " payment: null, selected: %d, moves: {from: 0, to: %d}, id: 'lib:%d'}" % (n, n, n)
+             for n in range(1, 9)]
+    abbey = ("{building: 'library', source: 'own_active', direction: null, amount: null,"
+             " payment: null, selected: 'abbey', moves: {from: 0, to: 'abbey'}, id: 'lib:abbey'}")
+    return ",".join(tiles + [abbey])
+
+
+@needs_node
+def test_a_cards_question_takes_the_tiles_press_wherever_in_the_turn_it_is_asked(tmpl):
+    """Falsified by a Library whose eight lit tiles do not take the press.
+
+    PLAYED ON 31 DECEMBER 2026, AND THE BUILDING COULD NOT BE USED AT ALL. A held Library's bolt
+    lit at the end of a served turn, the press opened its question, one acolyte came up out of
+    the City and the line named the places -- and then no tile answered. The tile's press
+    reached a card's question only through the sow's own, and the sow asks nothing once it has
+    been walked: `sowAsksHere()` is false with the walk at its leaf, so the press fell through
+    to looking at the duty. The Inquisition and the Dormitory ask before the sow and worked.
+
+    THE RELOCATION'S OWN GUARD STUBS THIS DISPATCH, and says so -- which is how every assertion
+    about the question could pass on a page where the question could not be answered. This is
+    the dispatch, with the sow's own answer the page's and not a stub.
+
+    Falsify: reach the question only through the sow; swallow a press on a tile the question
+    did not light.
+    """
+    pre = "\n".join(_the_wheel_as_a_ring(tmpl) + [
+        "var LOOKED = [];",
+        "function lookAtDuty(slug){ LOOKED.push(slug); }",
+        # THE SOW'S OWN CLICK, as far as this question goes: it hands a card's question the
+        # press first and has nothing else to say on a board with no sow to walk.
+        "function sowClick(slug){ return MOVE ? moveClick(slug) : false; }",
+        "function sowNode(){ return {decision: null}; } function askedIn(){ return 'sow'; }",
+        _function(tmpl, "sowAsksHere"),
+        _function(tmpl, "pickDuty"),
+        # THE TWO BOARDS A QUESTION IS ASKED ON. Before the sow nothing has been walked; at the
+        # end of a served turn the walk stands at its leaf, which is what a taken turn leaves.
+        "function board(leaf){ WALK = {rel: null, at: null, leaf: leaf}; S.phase = GEO.sowPhase; }",
+        "function tile(slug){ SENT = []; LOOKED = []; pickDuty(slug);"
+        "  var out = state(); out.looked = LOOKED.slice(); out.asks = sowAsksHere(); return out; }",
+    ])
+    home = ",".join(
+        "{building: 'dormitory', source: 'own_active', direction: null, amount: null,"
+        " payment: null, selected: %d, moves: {from: %d, to: 0}, id: 'home:%d'}" % (n, n, n)
+        for n in (3, 5))
+    out = ",".join(
+        "{building: 'inquisition', source: 'own_active', direction: null, amount: null,"
+        " payment: null, selected: %d, moves: {from: 0, to: %d}, id: 'out:%d'}" % (n, n, n)
+        for n in range(1, 9))
+    got = _node(pre, """({
+      atTheEnd: (board('5/6'), press([%s], 'library', true), tile('d6')),
+      unlitAtTheEnd: (board('5/6'), press([%s], 'dormitory', true), tile('d1')),
+      nothingAsked: (board('5/6'), press([], 'library', true), tile('d2')),
+      beforeTheSow: (board(null), press([%s], 'inquisition', true), tile('d4'))
+    })""" % (_a_librarys_steps(), home, out))
+
+    # ---- THE BOARD IS THE ONE THE FAULT WAS ON: the sow has nothing to ask.
+    assert got["atTheEnd"]["asks"] is False, (
+        "the harness is not standing where a taken turn leaves the board: %s" % (got["atTheEnd"],))
+    # ---- AND THE TILE PRESSED SENDS THE LIBRARY'S OWN STEP, and is not read as a look.
+    assert got["atTheEnd"]["sent"] == ["turn_step lib:6"], (
+        "a Library's lit tile did not take the press: %s" % (got["atTheEnd"],))
+    assert got["atTheEnd"]["looked"] == [] and got["atTheEnd"]["open"] is None, (
+        "the press answered the question and was read as something else too: %s"
+        % (got["atTheEnd"],))
+    # ---- A TILE THE QUESTION DID NOT LIGHT IS STILL A TILE TO LOOK AT, with the question open.
+    assert got["unlitAtTheEnd"]["sent"] == [] and got["unlitAtTheEnd"]["looked"] == ["d1"], (
+        "a tile the question is not about was swallowed or taken as an answer: %s"
+        % (got["unlitAtTheEnd"],))
+    assert got["unlitAtTheEnd"]["open"] == "dormitory", (
+        "pressing a tile the question is not about closed it: %s" % (got["unlitAtTheEnd"],))
+    # ---- AND WITH NO QUESTION OPEN THE TILE IS WHAT IT ALWAYS WAS.
+    assert got["nothingAsked"]["looked"] == ["d2"] and got["nothingAsked"]["sent"] == [], (
+        "a tile pressed with no card asking did not look at its duty: %s"
+        % (got["nothingAsked"],))
+    # ---- AND THE QUESTIONS ASKED BEFORE THE SOW ARE ANSWERED AS THEY WERE.
+    assert got["beforeTheSow"]["sent"] == ["turn_step out:4"], (
+        "an Inquisition's tile stopped taking the press: %s" % (got["beforeTheSow"],))
+
+
+@needs_node
+def test_the_abbey_is_drawn_again_when_a_question_opens_is_answered_or_is_put_down(tmpl):
+    """Falsified by an Abbey that the question names and the column does not light.
+
+    THE ABBEY IS THE ONE PLACE THAT IS NOT ON THE WHEEL. It lights from the same list the tiles
+    light from, in the acting seat's own column -- and the question redrew the wheel and never
+    the column, so the Abbey went on wearing what it wore before: unlit and deaf to the press,
+    under a line that read "a Duty tile or your Abbey". Played on 31 December 2026.
+
+    WHAT THE CELL DRAWS IS GUARDED BELOW; this is that it is drawn at all, at each of the three
+    moments the list changes -- opened, answered, put down -- and that the Abbey's own step is
+    the one its press sends.
+
+    Falsify: leave the column out of any one of the three; send a tile's step for the Abbey.
+    """
+    pre = "\n".join(_the_wheel_as_a_ring(tmpl))
+    got = _node(pre, """(function(){
+      var lib = [%s], out = {};
+      COLUMN = 0; out.opened = press(lib, 'library', true); out.opened.column = COLUMN;
+      COLUMN = 0; SENT = []; moveClick(ABBEY); out.answered = state(); out.answered.column = COLUMN;
+      press(lib, 'library', true);
+      COLUMN = 0; closeTheMove(); out.putDown = state(); out.putDown.column = COLUMN;
+      return out;
+    })()""" % _a_librarys_steps())
+
+    assert "abbey" in got["opened"]["lit"] and len(got["opened"]["lit"]) == 9, (
+        "the Abbey is not one of the places a Library's question lights: %s" % (got["opened"],))
+    assert got["opened"]["column"] == 1, (
+        "the question opened and the column holding the Abbey was not drawn again: %s"
+        % (got["opened"],))
+    assert got["answered"]["sent"] == ["turn_step lib:abbey"], (
+        "the Abbey's press did not send the Abbey's own step: %s" % (got["answered"],))
+    assert got["answered"]["column"] == 1 and got["answered"]["lit"] == [], (
+        "the Abbey was answered with and went on being offered: %s" % (got["answered"],))
+    assert got["putDown"]["column"] == 1 and got["putDown"]["lit"] == [], (
+        "the question was put down and the Abbey went on being offered: %s" % (got["putDown"],))
+    assert got["putDown"]["hand"] == 0 and got["putDown"]["city"] == 2, (
+        "the acolyte lifted for the question did not go back to the City: %s"
+        % (got["putDown"],))
+
+
+@needs_node
+def test_the_end_of_a_served_turn_is_a_moment_and_the_engines_offers_are_its_window(tmpl):
+    """Falsified by a Library on the market that cannot be hired at the end of a turn.
+
+    A TAKEN TURN COMES BACK AS A NEW POSITION, and a new position puts down what the board was
+    holding -- nothing lifted, no slot chosen. The moment was read off exactly those, so with the
+    turn resolved and only its end to confirm the board answered "before the sow". The Library's
+    one window is the end of a turn: its hire mark was grey over a step the engine was offering,
+    on every served board, and the buildings whose last chance is before the sow gilded again.
+
+    AND WHAT IS OPEN THERE IS WHAT THE ENGINE OFFERS. The published windows name three buildings
+    for the end of a turn and the engine also offers the four that trade, so the list alone
+    would shut a Grain Store that has been pressable there since it was built.
+
+    Falsify: read the moment off the hand and the slot alone; open the window from the list at
+    the end of a served turn; open it for a card the engine offers nothing on.
+    """
+    rec = json.loads((ROOT / "ui" / "board_v2" / "buildings" / "recordings"
+                      / "building_state.json").read_text(encoding="utf-8"))
+    names, windows = rec["hire_window_names"], rec["hire_windows"]
+    end = names[-1]
+    assert "library" in windows[end] and "grain_store" not in windows[end], (
+        "the published windows moved, and the two cards this guard stands on with them: %s"
+        % (windows[end],))
+    assert "kogge" in windows[names[0]] and "kogge" not in windows[end], windows
+
+    def hire(card):
+        return ("{building: '%s', source: 'live_market_hire', direction: null, amount: null,"
+                " payment: 'wheat', selected: null, moves: null, id: 'hire:%s'}" % (card, card))
+
+    out = _node("\n".join([
+        'var GEO = {livePhase: "action", sowPhase: "sow"};',
+        'var S = {phase: "sow", lifted: false, hand: [], slot: null, tithe: null};',
+        'var TITHE_SLOT = "tithe";',
+        "var WALK = {at: null};",
+        "function sowNode(){ return null; } function askedIn(){ return null; }",
+        "var BUILDINGS = {hireWindowNames: %s, hireWindows: %s};"
+        % (json.dumps(names), json.dumps(windows)),
+        "var WINDOW_BEFORE_SOW = %s;" % _decl(tmpl, "WINDOW_BEFORE_SOW"),
+        "var WINDOW_BEFORE_ACTION = %s;" % _decl(tmpl, "WINDOW_BEFORE_ACTION"),
+        "var WINDOW_END_OF_TURN = %s;" % _decl(tmpl, "WINDOW_END_OF_TURN"),
+        _function(tmpl, "committable"),
+        _function(tmpl, "sowDone"), _the_sows_carrier_quiet(),
+        "var BETWEEN = null, LIVE_END = null, LIVE_STEPS = [];",
+        _function(tmpl, "takingStepsOn"), _the_bolts_rule_quiet(tmpl),
+        _function(tmpl, "hireMoment"),
+        _function(tmpl, "hireWindowsOf"),
+        _function(tmpl, "windowOpenNow"),
+        _function(tmpl, "lastChanceNow"),
+        "function ask(st){ LIVE_END = st.ended ? {id: 'end_turn'} : null;",
+        "  LIVE_STEPS = st.steps || []; S.hand = new Array(st.held || 0).fill('p1');",
+        "  var out = {moment: hireMoment(), open: {}, last: {}};",
+        "  ['library', 'grain_store', 'kogge', 'guild'].forEach(function(id){",
+        "    out.open[id] = windowOpenNow({id: id}); out.last[id] = lastChanceNow({id: id}); });",
+        "  return out; }",
+    ]), """({
+      taken: ask({ended: true, steps: [%s, %s]}),
+      takenNothingOffered: ask({ended: true, steps: []}),
+      takenInHand: ask({ended: true, steps: [%s], held: 1}),
+      notTaken: ask({ended: false, steps: [%s, %s]})
+    })""" % (hire("library"), hire("grain_store"), hire("library"),
+             hire("library"), hire("grain_store")))
+
+    # ---- THE MOMENT IS THE END OF THE TURN, on a board holding nothing.
+    assert out["taken"]["moment"] == end, (
+        "a turn the engine has taken does not stand at its end: %s" % (out["taken"],))
+    # ---- AND WHAT THE ENGINE OFFERS IS OPEN: the Library, and the Grain Store the list leaves out.
+    assert out["taken"]["open"] == {"library": True, "grain_store": True,
+                                    "kogge": False, "guild": False}, (
+        "the hires open at the end of a served turn are not the ones on offer: %s"
+        % (out["taken"]["open"],))
+    # ---- THE LIGHT IS STILL THE PUBLISHED LAST MOMENT: the Library's and the Guild's, and not
+    # a Kogge's, whose last chance went with the first acolyte lifted.
+    assert out["taken"]["last"] == {"library": True, "grain_store": False,
+                                    "kogge": False, "guild": True}, (
+        "the last-chance light at the end of a served turn is on the wrong cards: %s"
+        % (out["taken"]["last"],))
+    # ---- AND A CARD THE ENGINE OFFERS NOTHING ON IS SHUT, WHATEVER THE LIST SAYS.
+    assert out["takenNothingOffered"]["open"]["library"] is False, (
+        "a Library was open for hire with no step to take it: %s" % (out["takenNothingOffered"],))
+    # ---- A HAND IN THE AIR IS STILL NO MOMENT: the Library's own acolyte, lifted to be sent.
+    assert out["takenInHand"]["moment"] is None, (
+        "a hire could be pressed while the Library's acolyte was being carried: %s"
+        % (out["takenInHand"],))
+    assert out["takenInHand"]["open"]["library"] is False, out["takenInHand"]
+    # ---- AND BEFORE THE TURN IS TAKEN THE LIST DECIDES, AS IT DID: the engine offers every hire
+    # the turn may still make, and which moment the board stands in is the board's to say.
+    assert out["notTaken"]["moment"] == names[0], out["notTaken"]
+    assert out["notTaken"]["open"] == {"library": False, "grain_store": True,
+                                       "kogge": True, "guild": True}, (
+        "the windows before a turn is taken stopped being the published ones: %s"
+        % (out["notTaken"]["open"],))
+
+
+@needs_node
+def test_the_end_of_a_served_turn_says_what_may_still_be_used_or_hired(tmpl, gen):
+    """Falsified by "Confirm End of Turn" alone over a Library whose bolt is lit.
+
+    THE FOUR SENTENCES WERE ALREADY WRITTEN, for a turn resolved by hand. A served turn said
+    only the first -- so at the one moment a Library can act, nothing on the line said that
+    anything could. The offers are the engine's: a step on a card the seat holds is a use, and
+    a card that may be hired now is a hire.
+
+    AND THE NEWS IS STILL JOINED TO IT, whichever of the four it is.
+
+    Falsify: say the confirm alone at the end of a served turn; drop the news from a line that
+    names an offer.
+    """
+    lines = gen.G.as_dict()["lines"]
+    pre = "\n".join([
+        "var GEO = %s;" % json.dumps({"lines": lines}),
+        "var LEGAL = {alms_paid: []}, USE = false, HIRE = false;",
+        "function anythingUsable(){ return USE; } function anythingHireable(){ return HIRE; }",
+        _function(tmpl, "almsPaidWhy"),
+        _function(tmpl, "offerLine"),
+        _function(tmpl, "endTurnOffered"),
+        _function(tmpl, "endTurnWithNews"),
+        "function at(use, hire, paid){ USE = use; HIRE = hire; LEGAL = {alms_paid: paid || []};"
+        "  return endTurnWithNews(); }",
+    ])
+    got = _node(pre, """({
+      nothing: at(false, false), use: at(true, false), hire: at(false, true),
+      both: at(true, true),
+      useAndNews: at(true, false, [{row: 2, reward: 'village_to_abbey'}])
+    })""")
+    assert got["nothing"] == lines["endTurn"], got
+    assert got["use"] == lines["endTurnUse"], (
+        "a building the seat holds may still act and the line does not say so: %r" % got["use"])
+    assert got["hire"] == lines["endTurnHire"], (
+        "a building may still be hired and the line does not say so: %r" % got["hire"])
+    assert got["both"] == lines["endTurnUseOrHire"], got["both"]
+    assert got["useAndNews"] == lines["endTurnUse"] + " \u2014 " + lines["endTurnAlmsToAbbey"], (
+        "the news was dropped from a line that names an offer: %r" % got["useAndNews"])
+    assert len({got[k] for k in ("nothing", "use", "hire", "both")}) == 4, (
+        "two of the four sentences are the same sentence: %r" % got)
 
 
 def test_the_abbey_lights_on_the_acting_seats_board_and_no_other(tmpl):
@@ -6334,6 +6603,7 @@ def test_a_made_setup_sow_asks_for_the_press_and_the_press_sends_it(tmpl, gen):
         # line used to be, which is what the assertions below expect.
         "function almsPaidWhy(){ return ''; }",
         _function(tmpl, "endTurnWithNews"),
+        _function(tmpl, "endTurnOffered"),
         "function anythingUsable(){ return false; }",
         _function(tmpl, "offerLine"),
         "function moveAsk(){ return 'a card is asking'; }",
@@ -7019,6 +7289,7 @@ def test_the_press_sends_the_turn_and_then_ends_it(tmpl, gen):
         # line used to be, which is what the assertions below expect.
         "function almsPaidWhy(){ return ''; }",
         _function(tmpl, "endTurnWithNews"),
+        _function(tmpl, "endTurnOffered"),
         "function anythingUsable(){ return false; }",
         _function(tmpl, "offerLine"),
         "function moveAsk(){ return 'a card is asking'; }",
@@ -12509,6 +12780,9 @@ def test_the_three_moments_a_hire_may_be_taken_in_are_the_engines_own(tmpl):
         # A BOARD WITH A TURN RUNNING, which is what every case below is about. The
         # between-turns answer has a guard of its own; see the three moments.
         "var BETWEEN = null;",
+        # AND THE ENGINE HAS NOT TAKEN THE TURN: the end of a served turn is a moment of its own
+        # and is guarded where the Library is hired in it.
+        "var LIVE_END = null;",
         _function(tmpl, "hireMoment"),
         "function at(st){ S.phase = st.phase || 'sow'; S.lifted = !!st.lifted;",
         "  S.hand = new Array(st.held || 0).fill('p1'); S.slot = st.slot || null;",
@@ -12669,6 +12943,9 @@ def test_the_light_is_the_last_moment_a_building_can_be_taken(tmpl):
         # A BOARD WITH A TURN RUNNING, which is what every case below is about. The
         # between-turns answer has a guard of its own; see the three moments.
         "var BETWEEN = null;",
+        # AND THE ENGINE HAS NOT TAKEN THE TURN: the end of a served turn is a moment of its own
+        # and is guarded where the Library is hired in it.
+        "var LIVE_END = null;",
         _function(tmpl, "hireMoment"),
         _function(tmpl, "hireWindowsOf"),
         _function(tmpl, "windowOpenNow"),
@@ -16979,6 +17256,9 @@ def test_a_hire_is_one_press_in_the_panel_and_is_drawn_only_where_it_may_be_take
         # A BOARD WITH A TURN RUNNING, which is what every case below is about. The
         # between-turns answer has a guard of its own; see the three moments.
         "var BETWEEN = null;",
+        # AND THE ENGINE HAS NOT TAKEN THE TURN: the end of a served turn is a moment of its own
+        # and is guarded where the Library is hired in it.
+        "var LIVE_END = null;",
         _function(tmpl, "hireMoment"),
         _function(tmpl, "hireWindowsOf"),
         _function(tmpl, "windowOpenNow"),
@@ -18378,6 +18658,7 @@ def test_the_line_speaks_for_taxation_even_once_the_turn_is_made(tmpl, geo):
         # line used to be, which is what the assertions below expect.
         "function almsPaidWhy(){ return ''; }",
         _function(tmpl, "endTurnWithNews"),
+        _function(tmpl, "endTurnOffered"),
         "function anythingUsable(){ return false; }",
         _function(tmpl, "offerLine"),
         "function moveAsk(){ return 'a card is asking'; }",
@@ -25695,6 +25976,12 @@ def test_an_alms_row_that_paid_without_asking_says_so_before_the_turn_is_ended(g
         "var LEGAL = {alms_paid: []};",
         _function(_tmpl_text(), "almsPaidWhy"),
         _function(_tmpl_text(), "endTurnWithNews"),
+        # AND NOTHING ELSE IS ON OFFER, so the confirm's own sentence is the one the news is
+        # joined to. What the line says when a building may still be used or hired there is
+        # guarded beside the Library's question.
+        _function(_tmpl_text(), "endTurnOffered"),
+        _function(_tmpl_text(), "offerLine"),
+        "function anythingUsable(){ return false; } function anythingHireable(){ return false; }",
         "function at(paid){ LEGAL = {alms_paid: paid}; return endTurnWithNews(); }",
     ])
     got = _node(pre, "({"
@@ -28842,6 +29129,7 @@ def test_the_first_hire_moment_opens_on_a_board_with_a_walk_loaded(tmpl, geo):
         _function(tmpl, "sowNode"), _function(tmpl, "askedIn"), _function(tmpl, "refusable"),
         _function(tmpl, "sowDone"), _the_sows_carrier(tmpl),
         _function(tmpl, "committable"),
+        "var LIVE_END = null;",
         _function(tmpl, "hireMoment"),
     ]), """(function(){
       var out = {};

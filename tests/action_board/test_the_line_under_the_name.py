@@ -281,6 +281,7 @@ var WALK = {at: null, why: __WHY__};
 function anythingUsable(){ return __USABLE__; }
 function anythingHireable(){ return __HIREABLE__; }
 __OFFER_LINE__
+__END_TURN_OFFERED__
 __END_TURN_LINE__
 """
 
@@ -292,6 +293,9 @@ def _end(body, usable=False, hireable=False, why=None):
            .replace("__USABLE__", json.dumps(usable))
            .replace("__HIREABLE__", json.dumps(hireable))
            .replace("__OFFER_LINE__", _function(body, "offerLine"))
+           # THE FOUR SENTENCES ARE CHOSEN IN ONE PLACE NOW, read by a turn resolved by hand and
+           # by one the engine has taken alike -- so the line under test reaches them through it.
+           .replace("__END_TURN_OFFERED__", _function(body, "endTurnOffered"))
            .replace("__END_TURN_LINE__", _function(body, "endTurnLine")))
     return _node(pre, "endTurnLine()")
 

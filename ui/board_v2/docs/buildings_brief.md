@@ -1928,9 +1928,10 @@ the moment a building changes that:
 - `nameLine` still holds `you have no buildings to donate` and `there is nothing you can put
   up`, for a box chosen with nothing to name. No press reaches either now that a closed box is
   not chosen; they are left where they were and say the same thing in the older voice.
-- The Mill-before-Bank ruling under Outstanding below is not built, and when it is the names
-  follow it for nothing: the rows ask `ways_to_pay`, as the enumeration does, and the guard
-  above is what would say so if they came apart.
+- ~~The Mill-before-Bank ruling under Outstanding below is not built.~~ Ruled again on
+  31 December 2026 and closed with nothing to build -- see "The Mill and the Bank at
+  Ordination" below. The rows ask `ways_to_pay`, as the enumeration does, and the guard above
+  is what would say so if they came apart.
 - The card of a building whose hire moment has passed still shows its price over a grey mark
   and does not say why. With Allocation no longer chosen by being looked at, the case it was
   reported from is gone; the card is its own step.
@@ -2154,42 +2155,70 @@ Mill does not cover, and the Mill is asked only about wheat that is really in th
 **Give Alms** paid in wheat is priced by the same sum, so the Mill's half of the rule is
 already there. The Bank is not offered against it -- entry 6c of the Bank's list above.
 
-### The relocation question has never been played
+### The relocation questions: played 31 December 2026, and the Library's could not be answered
 
 Dormitory, Inquisition and Library ask *where* an acolyte goes. Until December 2026 the board
-could not ask it at all — with eight places on offer nothing narrowed the card's row to one step,
-so the confirm never lit — and then for a few days it answered without asking, sending the first
-of the eight. It is now asked on the wheel: the places light, one acolyte comes up, the frame
-draws it in hand and a press on a tile sends that tile's step.
+could not ask it at all -- with eight places on offer nothing narrowed the card's row to one
+step, so the confirm never lit -- and then for a few days it answered without asking, sending
+the first of the eight. It is asked on the wheel: the places light, one acolyte comes up, the
+frame draws it in hand and a press on a place sends that place's step.
 
-**All of that is held by tests and none of it has been played.** What to look at, in order:
+**This section used to say "all of that is held by tests and none of it has been played", and
+that was the whole of the fault.** Played on a served board on 31 December 2026:
 
-1. **Inquisition.** Press the mark. Exactly one acolyte should leave the City into the hand, all
-   eight duty tiles should breathe, and the line should say an acolyte may go out from the City.
-   Press a tile: that acolyte lands there and nowhere else.
-2. **The way out.** Press the mark again instead. The acolyte goes back to the City and the tiles
-   stop. Nothing is sent.
-3. **Dormitory**, which is the mirror and the case most likely to read wrongly. Nobody should come
-   up until a tile is pressed, because its answer IS the tile an acolyte leaves. Only the tiles
-   holding your acolytes should breathe.
-4. **Library**, which is asked after a duty action is committed rather than before the sow.
-5. **Two cards at once.** With an Inquisition question open, press a held Dormitory's bolt. The
-   first question should put its acolyte back before the second opens.
-6. **The Pulpit's bolt**, which moves a workforce. It was reachable before, in the row of buttons
-   under the card, and moved to the corner in the same change; it asks no tile and has not been
-   played either.
+| Card | Held | Hired from the market |
+| --- | --- | --- |
+| Dormitory | works: the tiles holding the seat's acolytes light, one comes home | works, and the fee leaves with the step |
+| Inquisition | works: one comes up out of the City, the eight tiles light, the tile pressed takes them | works, the same way |
+| Library | **the question opened and nothing answered it** | **the hire mark never lit** |
 
-**The wording is borrowed and is not approved.** Dormitory and Library print the sow's own
-sentences — "One Acolyte may come home" — because it is the same question asked in another part of
-the turn. Only the Inquisition's wording has been looked at by the designer.
+**THE LIBRARY, AND THREE FAULTS UNDER ONE BUILDING.** All three were on the page and none in
+the engine, which offered its nine steps throughout.
 
-### The Abbey has no tile
+1. **No tile took the press.** A tile's press reached a card's question only through the
+   sow's own, and the sow asks nothing once it has been walked -- so at the end of a turn,
+   which is the only moment a Library asks, eight tiles lit and each one was read as a look.
+   `pickDuty` hands an open question the press first now, wherever in the turn it is.
+2. **The Abbey did not light.** It is the ninth answer and the only one off the wheel: a space
+   in the acting seat's own column, lit from the same list the tiles are. The question redrew
+   the wheel and never the column, so the line said "a Duty tile or your Abbey" over an Abbey
+   that was dark and deaf. The column is drawn again when a question opens, is answered or is
+   put down -- `drawTheAbbeysOffer`.
+3. **A Library on the market could not be hired.** A taken turn comes back as a new position
+   with nothing lifted and no slot chosen, and the hire's moment was read off exactly those:
+   the board answered "before the sow" with only the end of the turn left to confirm. The
+   Library's one window is the end of a turn. `hireMoment` answers the end of the turn for a
+   turn the engine has taken (`LIVE_END`), and there the window IS what the engine offers --
+   the published list names three buildings for that moment and the engine offers the four
+   that trade as well. This is also the fault recorded under 5 above as "pressed again and not
+   reproduced": the marks were grey for want of a step, and the moment was wrong all the same.
 
-Library may send an acolyte to the Abbey, which is a place the wheel does not hold: it lives in
-the player's column. The question lights the eight tiles and leaves the Abbey out, so **that one
-answer cannot be given on the board** — the step exists, the engine offers it, and there is
-nothing to press. Lighting the nearest tile would be worse than saying nothing, which is why it
-says nothing; a press in the column is the obvious home and is not built.
+**AND THE LINE SAYS SO.** `Confirm End of Turn, or use a building` -- or hire, or either --
+where it read `Confirm End of Turn` alone. The four sentences were already written and only a
+turn resolved by hand read them.
+
+**WHY THE TESTS PASSED.** The relocation's own guard stubs the wheel's dispatch and says so, and
+the Abbey's checked that the lines exist in the page. Four guards run the page now: the tile's
+dispatch on a board whose sow is walked, the column drawn at each of the three moments, the
+moment and the window at the end of a served turn, and the line.
+
+**A POSITION TO PRESS THEM ON:** `A Dormitory, an Inquisition and a Library` in the board's
+list, with a guard on its note.
+
+**STILL NOT PLAYED:** two cards at once -- with an Inquisition's question open, press a held
+Dormitory's bolt, and the first should put its acolyte back before the second opens -- and the
+Pulpit's bolt, which moves a workforce and asks no tile.
+
+**THE OLD WAY IS STILL IN THE PAGE.** Before a relocation was a step it was a node in a
+recorded sow: `relocStep`, `declineReturn`, `WALK.rel`, the `relocation` sentences in
+`SOW_ASKS`, and `start_turn_building` / `end_turn_building` on `/sow.json`. A served board
+never asks for those -- it reads `/sow.json` bare -- so that path is reached only by the
+`RECORDED SOW` button in the left panel, which walks the recordings captured per scenario.
+It is not dead and it is not how the game is played; whether it goes is the designer's call.
+
+**THE WORDING IS BORROWED.** The Library's sentence is approved: "One Acolyte may leave the
+City for a Duty tile or your Abbey". The Dormitory's -- "One Acolyte may come home" -- is not:
+it does not say that home is the City.
 
 ### Build Roads is not wired
 

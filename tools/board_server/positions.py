@@ -204,6 +204,19 @@ THE_POSITIONS: tuple[Position, ...] = (
         "further, and you pick one up from the sown path: an earlier one to skip its tile, the "
         "last one for a turn that skips nothing.",
         file="kogge_and_cloisters_on_a_full_board.json", shows="kogge"),
+    # THE THREE BUILDINGS THAT MOVE ONE ACOLYTE, IN ONE HAND. Two of them ask before the sow and
+    # one after the turn is resolved, and the third is the reason this exists: played on
+    # 31 December 2026, a Library could be asked its question on a served board and could not be
+    # answered. Asked for the same day, so that all three could be pressed rather than described.
+    Position(
+        "dormitory_inquisition_library", "A Dormitory, an Inquisition and a Library",
+        "The seat to act owns all three, with two acolytes in the City, one on Clerical and "
+        "one on Give Alms. Before the sow, the Dormitory's bolt brings one home from either "
+        "tile and the Inquisition's sends one out of the City to any Duty tile. Once your "
+        "duty action or Tithe is confirmed, the Library's bolt sends one from the City to a "
+        "Duty tile or to your Abbey. A sow out of the City followed by a Tithe leaves the "
+        "City empty, and then the Library has nobody to send.",
+        file="dormitory_inquisition_and_library_on_a_full_board.json", shows="dormitory"),
     Position(
         "alms_four", "The Alms track at row 4",
         "A disc resting on row 4, the second of the three reward rows. For drawing the track "
