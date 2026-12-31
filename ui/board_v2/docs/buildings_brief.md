@@ -2067,6 +2067,14 @@ rewritten to hold that it stays gone, and the trade has seven of its own.
   whole turns is offered, so it does not walk a hire taken as a step of its own -- these four
   or the nine before them. The new guard above does, for these four.
 
+**12. A fee goes to the supply. DONE, 31 December 2026.** A card's terms read `Hire: 1 wheat
+to the bank`, which was the engine's name for the payee and harmless until a building was
+called the Bank: `Hire: 1 silver to the bank (Bank)` then named two things in four words. The
+card says `to the supply` now -- `buildingPayee`, one line. **Every table above this entry
+quotes the card as it read when it was pressed**, so `to the bank` in them is the record and
+not the board. The game's own log sentence -- "hired Chapel from the market and paid 1 wheat to
+the bank" -- is the play view's and is not changed here.
+
 **What the line says -- BUILT AS PROPOSED IN STEP 2, AND STILL YOURS TO REWORD.** Silver is an
 item of its own in the cost clause, named with what spent it; the stock the duty names comes
 first and the coin after. The wording is five entries in `geometry.py` -- `costItem`,

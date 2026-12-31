@@ -5694,7 +5694,7 @@ function buildingTerms(b){
     // on screen after the choice was made; a price belongs in the line that states the price.
     //
     // AND THE LINE SAYS WHAT IS PAID, WHICH IS NOT ALWAYS WHAT THE MERCHANT NAMED. It printed
-    // the Merchant's resource whatever happened: "1 wheat to the bank" over a fee the Bank's
+    // the Merchant's resource whatever happened: "1 wheat to the supply" over a fee the Bank's
     // silver had paid, and over a hire the Wagon Yard had taken for nothing. See hireFeeOf.
     var fee = hireFeeOf(b);
     // AND A HIRE AT NO FEE IS SAID BEFORE IT IS TAKEN. With the Wagon Yard's bolt pressed the
@@ -5760,10 +5760,15 @@ function theBanksName(){
 
 // WHO IS PAID, IN THE BOARD'S OWN NAMES. The engine answers `bank` or a seat key; the seat
 // picker, the swatches and every other piece of wording here speak the players' labels.
+//
+// AND THE ENGINE'S `bank` IS THE SUPPLY. It said "to the bank" while no building was called
+// one; with a Bank on the market and in a seat's hand, "1 silver to the bank (Bank)" named two
+// things in four words and a fee read as though it were paid to a card. Ruled 31 December
+// 2026: a fee nobody at the table receives goes to the supply.
 function buildingPayee(b){
   var to = b.payableTo;
   if (!to) return "";
-  if (to === "bank") return "to the bank";
+  if (to === "bank") return "to the supply";
   var seat = b.payableToSeat;
   if (seat !== null && seat !== undefined && GEO.players[seat])
     return "to " + (GEO.players[seat].label || GEO.players[seat].id);
