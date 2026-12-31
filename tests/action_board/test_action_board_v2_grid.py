@@ -5656,6 +5656,16 @@ def test_the_line_asks_the_cards_question_and_the_wheel_hands_it_the_press(tmpl)
     assert "Abbey" in got["abbey"], (
         "a move the engine offered the Abbey for did not name it: %r" % got["abbey"])
 
+    # ---- AND THE THREE SENTENCES ARE THE ONES THE DESIGNER CHOSE, word for word. The two that
+    # leave the City were approved as they stood; the one that returns to it read "One Acolyte
+    # may come home", which never said that home is the City -- ruled 31 December 2026, it is
+    # the other direction's sentence turned round.
+    assert got["home"] == "One Acolyte may return to the City from a Duty tile", (
+        "the Dormitory's question does not say where home is: %r" % got["home"])
+    assert got["out"] == "One Acolyte may leave the City for a Duty tile", got["out"]
+    assert got["abbey"] == "One Acolyte may leave the City for a Duty tile or your Abbey", (
+        got["abbey"])
+
     # ---- AND THE WHEEL ASKS THE CARD'S QUESTION BEFORE ANY OF ITS OWN.
     wheel = _code(_function(tmpl, "sowClick"))
     assert "if (MOVE) return moveClick(slug);" in wheel, (
