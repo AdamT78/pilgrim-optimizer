@@ -1514,7 +1514,7 @@ LINES = {
     # the alternative is a price printed beside a press that is not there -- the board asking
     # for a decision it has already made on the player's behalf. 155 groups in the corpus.
     # AND WHAT STANDS IN THAT LINE WHERE THE FEE WAS NOT THE MERCHANT'S RESOURCE. A fee the
-    # Bank's silver paid names the Bank after it -- "1 silver to the bank (Bank)" -- and a hire
+    # Bank's silver paid names the Bank after it -- "1 silver to the supply (Bank)" -- and a hire
     # the Wagon Yard took for nothing says so, with the Wagon Yard's name. Both names are the
     # catalogue's and arrive in the %s.
     "feeBy": "%s (%s)",

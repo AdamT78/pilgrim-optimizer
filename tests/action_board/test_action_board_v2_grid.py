@@ -12277,9 +12277,15 @@ def test_the_frames_line_says_only_what_the_names_colour_cannot(tmpl):
     # empty, so "free to use" would be a sentence with nothing to press. On the market it is a
     # hire like any other.
     assert said["ownBank"] == "Yours, on the counters", said["ownBank"]
-    assert said["marketBank"] == "Hire: 1 wheat to the bank", said["marketBank"]
-    assert said["market"] == "Hire: 2 wheat to the bank", said["market"]
-    assert said["wild"] == "Hire: any 1 resource to the bank", (
+    # TO THE SUPPLY, AND ON THE BANK'S OWN CARD TOO. The engine calls the payee `bank`, and the
+    # board said so until a building was called one: ruled 31 December 2026.
+    assert said["marketBank"] == "Hire: 1 wheat to the supply", said["marketBank"]
+    assert 'if (to === "bank") return "to the supply";' in _code(
+        _function(tmpl, "buildingPayee")), _function(tmpl, "buildingPayee")
+    assert "to the bank" not in _code(tmpl), (
+        "the page still sends a fee to the bank somewhere, which reads as the building")
+    assert said["market"] == "Hire: 2 wheat to the supply", said["market"]
+    assert said["wild"] == "Hire: any 1 resource to the supply", (
         "the wildcard is named rather than described: %r" % said["wild"])
     assert said["player"] == "Hire: 2 wheat to Player 2", (
         "the payee is the engine's seat key rather than the board's own name for that chair: "
@@ -16796,7 +16802,7 @@ def test_the_terms_line_never_offers_what_the_engine_refuses(tmpl):
         "var BUILDING_REASON_IN_EFFECT = %s;" % _decl(tmpl, "BUILDING_REASON_IN_EFFECT"),
         "var BUILDING_REASON_NO_MERCHANT_RESOURCE = %s;"
         % _decl(tmpl, "BUILDING_REASON_NO_MERCHANT_RESOURCE"),
-        'function buildingPayee(b){ return "to the bank"; }',
+        'function buildingPayee(b){ return "to the supply"; }',
         # NO BOLT PRESSED, which is the state every row below is drawn in: no card has been
         # asked to take a hire for nothing.
         "var S = {used: {}};",
@@ -20532,7 +20538,7 @@ def _hire_offer(ident, hire=None, payment=(), tile=4, resolution="produce_wheat"
 
 @needs_node
 def test_the_card_says_what_a_hire_is_paid_in_and_not_what_the_merchant_named(tmpl, geo):
-    """Falsified by "1 wheat to the bank" over a fee only the Bank's silver could pay.
+    """Falsified by "1 wheat to the supply" over a fee only the Bank's silver could pay.
 
     THE MERCHANT NAMES A RESOURCE AND TWO THINGS CAN COME BETWEEN IT AND WHAT LEAVES THE SEAT.
     A Bank in hand lets silver stand in, and the Wagon Yard takes a hire for nothing. The line
@@ -20564,7 +20570,7 @@ def test_the_card_says_what_a_hire_is_paid_in_and_not_what_the_merchant_named(tm
         "var BUILDING_REASON_IN_EFFECT = %s;" % _decl(tmpl, "BUILDING_REASON_IN_EFFECT"),
         "var BUILDING_REASON_NO_MERCHANT_RESOURCE = %s;"
         % _decl(tmpl, "BUILDING_REASON_NO_MERCHANT_RESOURCE"),
-        'function buildingPayee(b){ return "to the bank"; }',
+        'function buildingPayee(b){ return "to the supply"; }',
         "var S = {used: {}};",
         "function paidOnCounters(){ return false; }",
         _the_fee(tmpl),
@@ -20586,15 +20592,15 @@ def test_the_card_says_what_a_hire_is_paid_in_and_not_what_the_merchant_named(tm
       return out;
     })()""")
 
-    assert said["onlySilver"] == "Hire: 1 silver to the bank (Bank)", (
+    assert said["onlySilver"] == "Hire: 1 silver to the supply (Bank)", (
         "a fee the seat can meet only in the Bank's silver is priced in a resource it does not "
         "hold: %r" % said["onlySilver"])
     for case in ("either", "onlyWheat", "neither"):
-        assert said[case] == "Hire: 1 wheat to the bank", (case, said[case])
-    assert said["owedInSilver"] == "Hire: 1 silver to the bank", (
+        assert said[case] == "Hire: 1 wheat to the supply", (case, said[case])
+    assert said["owedInSilver"] == "Hire: 1 silver to the supply", (
         "a fee the Merchant named in silver is credited to the Bank: %r" % said["owedInSilver"])
     for case in ("wild", "wildEither"):
-        assert said[case] == "Hire: any 1 resource to the bank", (
+        assert said[case] == "Hire: any 1 resource to the supply", (
             "the wildcard is priced in a stock before the payer has chosen one: %s %r"
             % (case, said[case]))
 
@@ -29020,7 +29026,7 @@ def _free_hire_prelude(tmpl, geo):
         "var BUILDING_REASON_IN_EFFECT = %s;" % _decl(tmpl, "BUILDING_REASON_IN_EFFECT"),
         "var BUILDING_REASON_NO_MERCHANT_RESOURCE = %s;"
         % _decl(tmpl, "BUILDING_REASON_NO_MERCHANT_RESOURCE"),
-        'function buildingPayee(b){ return "to the bank"; }',
+        'function buildingPayee(b){ return "to the supply"; }',
         "var S = {used: {}};",
         "function paidOnCounters(){ return false; }",
         # WHETHER THE WAGON YARD'S BOLT CAN BE PRESSED, which is a fact about the position and
@@ -29089,7 +29095,7 @@ def test_a_hire_the_seat_cannot_pay_for_is_had_with_the_wagon_yards_bolt(tmpl, g
       return out;
     })()""")
 
-    price = "Hire: 1 %s to the bank" % stone
+    price = "Hire: 1 %s to the supply" % stone
     assert got["before"] == {"can": False, "says": hint % (price, "Wagon Yard")}, (
         "before the Wagon Yard's bolt is pressed the card reads %s" % got["before"])
     assert got["noFreeingCard"] == {"can": False, "says": price}, got["noFreeingCard"]
