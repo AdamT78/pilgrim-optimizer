@@ -6499,17 +6499,20 @@ def test_the_cloisters_sows_one_tile_further_and_one_figure_comes_back(tmpl, geo
     AND THE TURN PLAYER'S QUESTION IS ASKED OF THE SAME PAGE, imported from
     `tools/turn_player/driving.py`: which tile to press to end a sow as the sow it was.
 
-    AND THE FIGURE THE CLOISTERS ADDS IS IN THE HAND FROM THE LIFT. The line counted the seat's
-    own figures and said "N left", so it read "0 left" beside an instruction to put one more
-    down. The extra figure is shown with the others now, apart from them, and the caption counts
-    everything still to be placed; while a figure is being taken back there is no hand and no
-    count at all. Ruled 30 December 2026, with the two sentences beside it.
+    AND THE FIGURE THE CLOISTERS ADDS IS IN THE HAND FROM THE LIFT, AN ACOLYTE LIKE THE REST. The
+    line counted the seat's own figures and said "N left", so it read "0 left" beside an
+    instruction to put one more down. Ruled 30 December 2026, with the two sentences beside it:
+    the figure stands in the hand with the seat's own -- ordinary, because the paler one is the
+    Scriptorium's, for a figure that counts and is never placed -- and nothing numbers them.
+    The figures are the count and the caption says `in hand`. While a figure is being taken
+    back there is nobody in the hand and none is drawn.
 
     Falsify: end the holder's sow at the plain end; cross out of it; offer a confirm at either
     question; take the pick-up for the player; follow the recorded step when the last figure
     comes back; send the plain sow where no plain turn is held; redirect a recording played
-    back; end the sow of a seat with no Cloisters only when asked; count the seat's own figures
-    alone; show an extra figure to a seat with no Cloisters, or at the pick-up; say nought.
+    back; end the sow of a seat with no Cloisters only when asked; show the seat's own figures
+    alone; show a figure more to a seat with no Cloisters, or at the pick-up; draw a hand with
+    nobody in it; number the hand.
     """
     from tools.turn_player import driving
 
@@ -6546,7 +6549,7 @@ def test_the_cloisters_sows_one_tile_further_and_one_figure_comes_back(tmpl, geo
         "function sowPos(slug){ return slug === null ? -1 : Number(String(slug).slice(1)); }",
         "var GEO = %s;" % json.dumps({
             "sowPhase": geo.SOW_PHASE, "livePhase": geo.LIVE_PHASE,
-            "lines": {"handToPlace": geo.as_dict()["lines"]["handToPlace"]},
+            "lines": {"inHand": geo.as_dict()["lines"]["inHand"]},
             "players": [{"id": "p1"}, {"id": "p2"}]}),
         "var SEATS = {actingSeat: 0, seats: [{}, {}]};",
         "var BUILDINGS = {rows: [], round: 1};",
@@ -6728,33 +6731,25 @@ def test_the_cloisters_sows_one_tile_further_and_one_figure_comes_back(tmpl, geo
             "Cloisters \u2014 take one Acolyte back from the path"), (
         "the pick-up does not say what was worded with the designer: %r" % pick["says"])
     # ---- AND THE HAND, PRESS BY PRESS. Nothing before the lift. Without the building: the
-    # seat's own figures, counted down, and no hand at all once they are placed -- never nought.
-    assert got["handWithout"] == [
-        None,
-        {"held": 2, "extra": 0, "caption": "2 to place"},
-        {"held": 1, "extra": 0, "caption": "1 to place"},
-        None,
-    ], "a sow without a Cloisters shows the wrong hand: %s" % got["handWithout"]
-    # WITH IT: one more from the lift, and the count is of everything still to be put down.
-    assert got["handWith"] == [
-        None,
-        {"held": 2, "extra": 1, "caption": "3 to place"},
-        {"held": 1, "extra": 1, "caption": "2 to place"},
-        {"held": 0, "extra": 1, "caption": "1 to place"},
-    ], "the Cloisters' figure is not in the hand from the lift to its own step: %s" % (
-        got["handWith"],)
+    # seat's own figures, one fewer at each step, and no hand at all once they are placed.
+    def hand(many):
+        return {"held": many, "caption": "in hand"}
+    assert got["handWithout"] == [None, hand(2), hand(1), None], (
+        "a sow without a Cloisters shows the wrong hand: %s" % got["handWithout"])
+    # WITH IT: one more from the lift, and it is the last one standing there.
+    assert got["handWith"] == [None, hand(3), hand(2), hand(1)], (
+        "the Cloisters' figure is not in the hand from the lift to its own step: %s"
+        % got["handWith"])
     assert got["handPlayedBack"] == got["handWith"], (
         "a recording played back, which holds no turns, shows another hand: %s"
         % got["handPlayedBack"])
-    assert got["aStepTheTreeDoesNotHold"] == {"held": 1, "extra": 0, "caption": "1 to place"}, (
-        got["aStepTheTreeDoesNotHold"])
-    assert got["andAnotherThatItDoes"] == {"held": 1, "extra": 1, "caption": "2 to place"}, (
-        got["andAnotherThatItDoes"])
-    assert got["aWayOnThatEndsInADuty"] == {"held": 1, "extra": 0, "caption": "1 to place"}, (
+    assert got["aStepTheTreeDoesNotHold"] == hand(1), got["aStepTheTreeDoesNotHold"]
+    assert got["andAnotherThatItDoes"] == hand(2), got["andAnotherThatItDoes"]
+    assert got["aWayOnThatEndsInADuty"] == hand(1), (
         "a sow that ends in its duty, with no figure taken back, is shown a figure more: %s"
         % got["aWayOnThatEndsInADuty"])
     assert got["handAtThePickUp"] is None, (
-        "a hand is shown while a figure is being taken back, when nothing is left to place: %s"
+        "a hand is drawn while a figure is being taken back, with nobody in it: %s"
         % got["handAtThePickUp"])
     assert pick["toPress"] == 2, (
         "the turn player is not told which figure ends the sow as the sow it was: %s" % pick)
@@ -16294,16 +16289,18 @@ def test_the_hand_is_drawn_while_somebody_is_in_it_and_never_otherwise(tmpl, geo
             "disagree about whether there is a hand at all:\n%s" % (restated, held))
     # AND AN EMPTY HAND IS STILL THE SOW'S QUESTION WHILE THE SOW IS ASKING, which
     # `|| !S.hand.length` beside the call quietly denied: it is one of handShowing's own three
-    # tests, copied out and inverted. The gate stays the question alone. What is SAID of an
+    # tests, copied out and inverted. The gate stays the question alone. What is SHOWN for an
     # empty hand has changed since: it used to be "0 left", on the grounds that none left was
     # the thing to say, and with a Cloisters that stood beside an instruction to put one more
-    # down. The figure the Cloisters adds is in the hand now, and a hand with nothing at all to
-    # place is no hand -- which is decided inside the gate, after it has been asked.
-    assert "if (handShowing()){" in chooser and "S.hand.length + extra" in chooser, (
-        "the sow's gate is not the question alone, or the hand no longer counts the figure a "
-        "building adds:\n%s" % chooser)
-    assert "if (!many) return null;" in chooser, (
-        "a hand with nothing to place is drawn, which is a count of nought:\n%s" % chooser)
+    # down. The figure the Cloisters adds is in the hand now, and a hand with nobody in it is
+    # not drawn -- which is decided inside the gate, after it has been asked.
+    assert "if (handShowing()){" in chooser, (
+        "the sow's gate is not the question alone, so the hand and the question can disagree "
+        "about an empty hand mid-sow:\n%s" % chooser)
+    assert "var many = S.hand.length + (sowExtraToCome() ? 1 : 0);" in chooser, (
+        "the hand no longer holds the figure a building adds:\n%s" % chooser)
+    assert "return many ? {held: many, caption: GEO.lines.inHand} : null;" in chooser, (
+        "a hand with nobody in it is drawn, or the figures are numbered:\n%s" % chooser)
 
     # AND THE RUNNING ANSWER, over the states that surround a sow.
     out = _node("\n".join([
@@ -16340,8 +16337,8 @@ def test_the_hand_rides_the_status_line_at_one_height_in_the_seats_own_robe(tmpl
     buildings are two columns of engraved sites.
 
     SO THE RULE IS SIMPLER AND THE OLD ONE IS RETIRED RATHER THAN LOOSENED. One height, chosen
-    against the status line's own leading; the width follows from the drawing's aspect; the count
-    is said in words beside them. A fixed height cannot resize as the hand empties, so the whole
+    against the status line's own leading; the width follows from the drawing's aspect; a caption
+    in words stands beside them. A fixed height cannot resize as the hand empties, so the whole
     freeze -- HAND_SCALE, the ceiling, the floor, handRow and handRowAt -- has nothing left to
     protect and is deleted. What IS still true is that the figures are the board's own people and
     wear the right seat's robe, and both of those were bugs here.
@@ -16413,10 +16410,11 @@ def test_the_hand_rides_the_status_line_at_one_height_in_the_seats_own_robe(tmpl
         "a seat the board does not know falls through to %r rather than the first robe"
         % out["stranger"])
 
-    # AND THE CAPTION IS SAID IN WORDS, which is what replaced the overflow numeral: a row that
-    # cannot overflow has nothing to count, and the number is useful anyway. The painter prints
-    # whatever it is handed; which words those are belongs to the hand being drawn, so the sow's
-    # "N left" is read off the chooser rather than out of the drawing.
+    # AND THE CAPTION IS SAID IN WORDS, which is what replaced the overflow numeral. The painter
+    # prints whatever it is handed; which words those are belongs to the hand being drawn. For
+    # the sow they were a count -- "N left" -- until 30 December 2026: the figures are the
+    # count, and a number beside them says it twice. So the sow's caption is the one
+    # allocation's always was, a name read from geometry, and nothing here numbers anybody.
     assert 'el("span", "handcount"' in held, (
         "the hand no longer says anything beside the figures, so a row of one reads as a "
         "picture:\n%s" % held)
@@ -16424,25 +16422,17 @@ def test_the_hand_rides_the_status_line_at_one_height_in_the_seats_own_robe(tmpl
         "the drawing names the caption itself, so the two hands cannot say different "
         "things:\n%s" % held)
     chooser = _code(_function(tmpl, "handOnStatus"))
-    assert "GEO.lines.handToPlace" in chooser and '" left"' not in chooser, (
-        "the sow's caption is typed into the page, or still counts what is left of the seat's "
-        "own figures rather than what is to be placed:\n%s" % chooser)
-    assert geo.as_dict()["lines"]["handToPlace"] == "%s to place"
-    # AND THE FIGURE A BUILDING ADDS IS DRAWN APART, AFTER THE SEAT'S OWN, in the look the board
-    # already has for a figure that counts and is nobody's acolyte.
-    assert held.index('el("span", "handfig", ') < held.index('el("span", "handfig extra", '), (
-        "the figure the Cloisters adds is not drawn, or is drawn before the seat's own:\n%s"
-        % held)
-    assert "k < hand.extra" in held, held
-    css = tmpl[:tmpl.index("</style>")]
-    ghost = re.search(r"\.fig\.ghost\{filter:([^}]*)\}", css).group(1)
-    extra = re.search(r"\.handfig\.extra\{filter:([^}]*)\}", css)
-    assert extra and " ".join(extra.group(1).split()) == " ".join(ghost.split()), (
-        "the extra figure in the hand does not wear the rim the board's own ghost does")
-    for layer in ("> .robe,.%s > .shade{opacity:.42}", "> .over{opacity:.34}",
-                  "svg path{fill-opacity:.42;stroke-opacity:.34}"):
-        assert (".handfig.extra " + layer.replace("%s", "handfig.extra")) in css, (
-            "the extra figure is not taken down the way the ghost is: %s" % layer)
+    assert chooser.count("caption:") == 2 and chooser.count("caption: GEO.lines.inHand") == 2, (
+        "the sow's hand is numbered again, or says something allocation's does not:\n%s"
+        % chooser)
+    assert geo.as_dict()["lines"]["inHand"] == "in hand"
+    # AND EVERY FIGURE IN IT IS AN ORDINARY ACOLYTE, the one a Cloisters adds included. The
+    # paler figure is the Scriptorium's -- one that counts and is never placed -- and was worn
+    # here for a day; ruled out on 30 December 2026, because this one is placed like the rest.
+    assert held.count('el("span", "handfig"') == 1, (
+        "the hand draws a second kind of figure:\n%s" % held)
+    assert "handfig extra" not in tmpl and ".handfig.extra" not in tmpl, (
+        "a figure in the hand is drawn apart from the seat's own")
 
 
 @needs_node
@@ -16454,21 +16444,22 @@ def test_the_held_acolyte_rides_the_line_whichever_gesture_lifted_it(tmpl, geo):
     sow puts one -- two answers to "where does this board show what you are holding". The line
     above the duty tiles is the sow's answer and is now the only one.
 
-    WHAT DIFFERS IS THE WORDS, AND ONLY THE WORDS. The sow holds a list and counts down to none,
-    so it says how many are left; allocation holds exactly one, so there is nothing to count and
-    only something to name -- and the sentence beside it already says to put it down. Hence one
-    figure and `in hand`.
+    AND THE WORDS ARE ONE TOO, SINCE 30 DECEMBER 2026. The sow counted -- "N left" -- and
+    allocation, holding exactly one, only named: `in hand`. A number beside a row of figures
+    says what the row already shows, so the sow names its hand as allocation does and the row
+    is the count. The figure a Cloisters adds stands in that row from the lift, an acolyte
+    like the rest.
 
     AND AN ALLOCATION WITH EMPTY HANDS IS NOT A HAND. The question being open is not enough: with
     nobody in the air there is nothing to draw, and a figure drawn there would be an acolyte the
     board is not holding.
 
-    Falsify: draw allocation's hand in the panel as well; draw one with empty hands; print the
-    sow's count beside allocation's single figure; type the caption instead of reading it.
+    Falsify: draw allocation's hand in the panel as well; draw one with empty hands; number
+    the sow's hand; leave the Cloisters' figure out of it; type the caption instead of reading
+    it.
     """
     out = _node("\n".join([
-        'var GEO = {lines: %s};' % json.dumps({
-            key: geo.as_dict()["lines"][key] for key in ("allocInHand", "handToPlace")}),
+        'var GEO = {lines: {inHand: %r}};' % geo.as_dict()["lines"]["inHand"],
         "var S = {steps: [], named: null, named_roads: 0, used: {}, bankSilver: 0, hand: [], alloc: null};",
         "var SHOWING = false, QUESTION = null, EXTRA = false;",
         "function handShowing(){ return SHOWING; }",
@@ -16489,22 +16480,20 @@ def test_the_held_acolyte_rides_the_line_whichever_gesture_lifted_it(tmpl, geo):
         " allocEmptyHanded: ask(false, 0, {live: []}, null),"
         " allocClosed: ask(false, 0, null, {from: 'abbey'})})")
 
-    said = geo.as_dict()["lines"]["allocInHand"]
-    assert out["sowTwo"] == {"held": 2, "extra": 0, "caption": "2 to place"}, out["sowTwo"]
-    # AND NOTHING TO PLACE IS NO HAND. It was "0 left", kept on purpose for the state the
-    # Cloisters puts the board in -- where it stood beside "put one more down". That figure is
-    # in the hand now, so the state that used to say nought says one, and a sow with nothing at
-    # all left to place says nothing.
+    said = geo.as_dict()["lines"]["inHand"]
+    assert out["sowTwo"] == {"held": 2, "caption": said}, out["sowTwo"]
+    # AND NOBODY IN THE HAND IS NO HAND. It was `{"held": 0, "caption": "0 left"}`, kept on
+    # purpose for the state the Cloisters puts the board in -- where it stood beside "put one
+    # more down". That figure is in the hand now, so the state that said nought shows one
+    # acolyte, and a sow with nobody left to place draws nothing.
     assert out["sowNone"] is None, (
-        "a hand with nothing to place is shown, counting nought: %s" % out["sowNone"])
-    assert out["sowTwoAndOneMore"] == {"held": 2, "extra": 1, "caption": "3 to place"}, (
-        out["sowTwoAndOneMore"])
-    assert out["sowOnlyTheExtra"] == {"held": 0, "extra": 1, "caption": "1 to place"}, (
-        out["sowOnlyTheExtra"])
+        "a hand with nobody in it is drawn: %s" % out["sowNone"])
+    assert out["sowTwoAndOneMore"] == {"held": 3, "caption": said}, out["sowTwoAndOneMore"]
+    assert out["sowOnlyTheExtra"] == {"held": 1, "caption": said}, out["sowOnlyTheExtra"]
     assert out["neither"] is None, out["neither"]
     assert out["neitherWithAnExtra"] is None, (
         "a figure is drawn in a hand the board is not showing: %s" % out["neitherWithAnExtra"])
-    assert out["allocHeld"] == {"held": 1, "extra": 0, "caption": said}, out["allocHeld"]
+    assert out["allocHeld"] == {"held": 1, "caption": said}, out["allocHeld"]
     assert out["allocEmptyHanded"] is None, (
         "allocation draws a hand with nobody in the air: %s" % out["allocEmptyHanded"])
     assert out["allocClosed"] is None, (
@@ -16512,8 +16501,8 @@ def test_the_held_acolyte_rides_the_line_whichever_gesture_lifted_it(tmpl, geo):
 
     # AND THE WORDS COME FROM geometry, not from the page. Every other line on this board does.
     chooser = _code(_function(tmpl, "handOnStatus"))
-    assert "GEO.lines.allocInHand" in chooser, (
-        "allocation's caption is typed into the page beside the name geometry publishes:\n%s"
+    assert "GEO.lines.inHand" in chooser, (
+        "the caption is typed into the page beside the name geometry publishes:\n%s"
         % chooser)
     assert '"in hand"' not in chooser, (
         "the caption is written out here as well as published:\n%s" % chooser)

@@ -1430,15 +1430,6 @@ body.measuring #canvaskeys{display:block}
 .handfig > .robe,.handfig > .shade{-webkit-mask-size:100% 100%;mask-size:100% 100%;
   -webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
 .handfig > .over{width:100%;height:100%}
-/* AND THE ONE A BUILDING ADDS, in `.fig.ghost`'s own figures and for its reason: a figure that
-   counts and is not one of the seat's acolytes. The Cloisters' is put down like the rest and
-   one of them comes back, so the sow ends with as many on the board as were lifted. A copy of
-   that rule rather than the class, because `.fig` is what drawFigures sweeps. */
-.handfig.extra > .robe,.handfig.extra > .shade{opacity:.42}
-.handfig.extra > .over{opacity:.34}
-.handfig.extra svg path{fill-opacity:.42;stroke-opacity:.34}
-.handfig.extra{filter:drop-shadow(0 0 1.4px rgba(250,246,235,.95))
-                      drop-shadow(0 0 3px rgba(250,246,235,.4))}
 /* AND THE IRON THE STACK WORE. Nothing carries `.bcard` any more; the pack is still substituted
    whole so the page keeps one copy of it, and the day a site wants an orbit it is here. */
 __ORBIT_CSS__
@@ -7189,14 +7180,6 @@ function paintHandOnStatus(){
     var cell = el("span", "handfig", {width: px(fw), height: px(fh)}, figs);
     cell.innerHTML = hoodSvg(seatSwatchKey(S.seat));
   }
-  // AND THE FIGURE A BUILDING ADDS, LAST AND DRAWN APART. Last because it is the last to be put
-  // down; apart because it is not one of the seat's own -- the sow ends with as many on the
-  // board as it lifted. It wears the look the board already has for a figure that counts and is
-  // nobody's acolyte: see `.fig.ghost`, which a Scriptorium's stands in.
-  for (var k = 0; k < hand.extra; k++){
-    var more = el("span", "handfig extra", {width: px(fw), height: px(fh)}, figs);
-    more.innerHTML = hoodSvg(seatSwatchKey(S.seat));
-  }
   var count = el("span", "handcount", null, box);
   count.textContent = hand.caption;
 }
@@ -7204,10 +7187,11 @@ function paintHandOnStatus(){
 // AND WHICH HAND IS BEING DRAWN, BECAUSE TWO GESTURES PUT AN ACOLYTE IN THE AIR.
 //
 // THE SOW'S PICK-UP AND ALLOCATION'S LIFT ARE ONE GESTURE WITH TWO SETS OF BOOKKEEPING BEHIND
-// IT. The sow holds a list and counts down to none; allocation holds exactly one and counts
-// moves, which the sentence beside it already prints. So what the two share is the picture and
-// the place it is drawn in, and all that differs is the words after it -- which is why this
-// answers for both rather than a second painter growing up beside the first.
+// IT. The sow holds a list and puts it down one at a time; allocation holds exactly one and
+// counts moves, which the sentence beside it already prints. What the two share is the picture,
+// the place it is drawn in and -- since the sow stopped numbering its figures -- the words
+// after it, which is why this answers for both rather than a second painter growing up beside
+// the first.
 //
 // ALLOCATION'S USED TO BE AN "In hand" BOX INSIDE THE PLAYER BOARD, which put the acolyte in the
 // air somewhere the sow never puts it: two answers to "where does the board show what you are
@@ -7247,20 +7231,21 @@ function sowExtraToCome(){
 }
 
 function handOnStatus(){
-  // THE FIGURES STILL TO BE PUT DOWN, AND THE CLOISTERS' AMONG THEM. It counted the hand and
-  // said "N left", so with a Cloisters the line read "0 left" beside an instruction to put one
-  // more down -- the count was of the seat's own figures and the question was about another.
-  // The extra figure is shown from the lift now, apart from the seat's own, and the caption
-  // counts everything there is to place. A HAND WITH NOTHING TO PLACE SAYS NOTHING: while a
-  // figure is being taken back there is no hand, and "0" beside that would be a number about
-  // nothing. Ruled 30 December 2026.
+  // THE FIGURES STILL TO BE PUT DOWN, THE CLOISTERS' AMONG THEM, AND NO NUMBER. It counted the
+  // hand and said "N left", so with a Cloisters the line read "0 left" beside an instruction to
+  // put one more down -- the count was of the seat's own figures and the question was about
+  // another. Ruled 30 December 2026, in two parts. The figure the Cloisters adds is in the hand
+  // from the lift, AN ORDINARY ACOLYTE LIKE THE REST: the paler one is the Scriptorium's, drawn
+  // for a figure that counts and is never placed, and this one is placed like any other. And
+  // the figures are the count, so the caption names the hand and does not number it.
+  //
+  // A HAND WITH NOBODY IN IT IS NOT DRAWN: while a figure is being taken back the sow is still
+  // asking and there is nothing to place.
   if (handShowing()){
-    var extra = sowExtraToCome() ? 1 : 0, many = S.hand.length + extra;
-    if (!many) return null;
-    return {held: S.hand.length, extra: extra,
-            caption: GEO.lines.handToPlace.replace("%s", String(many))};
+    var many = S.hand.length + (sowExtraToCome() ? 1 : 0);
+    return many ? {held: many, caption: GEO.lines.inHand} : null;
   }
-  if (allocQuestion() && S.alloc) return {held: 1, extra: 0, caption: GEO.lines.allocInHand};
+  if (allocQuestion() && S.alloc) return {held: 1, caption: GEO.lines.inHand};
   return null;
 }
 
@@ -11570,10 +11555,10 @@ var SOW_ASKS = {
   // AND THE CLOISTERS' TWO, WHICH ARE ONE RULE: the sow goes one tile further, and then one of
   // the figures sown comes back. The first is said only where the figure has more than one
   // place to go -- where it has one, the board puts it down. It names the building because the
-  // figure is the building's: it has stood in the hand since the lift, drawn apart from the
-  // seat's own, and this is the moment it is the only one left. See sowExtraToCome.
+  // figure is the building's: it has stood in the hand with the seat's own since the lift, and
+  // this is the moment it is the only one left. See sowExtraToCome.
   route_extra: "Cloisters \u2014 place the extra Acolyte",
-  // AND THE SECOND, WITH NOTHING IN THE HAND AND NO COUNT BESIDE IT. No confirm either: the last
+  // AND THE SECOND, WITH NOBODY IN THE HAND AND SO NO HAND DRAWN. No confirm either: the last
   // figure sown is the one to take back for a turn that skips nothing, and Redo turn is the way
   // back from the rest. Both reworded on 30 December 2026, when "0 left" stood beside them.
   omit: "Cloisters \u2014 take one Acolyte back from the path",

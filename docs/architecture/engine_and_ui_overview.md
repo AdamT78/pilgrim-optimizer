@@ -1992,11 +1992,13 @@ two that drove `outnumberedHere` were replaced by the closure's own.
   over everything else. `feeIsTheBanks` decides whose doing the silver is, so the wildcard's
   silver is never called the Bank's. The wording is `hirePayAsk`, `hirePayOr` and
   `hirePayWith` in `geometry.py`.
-- **The hand counts what is to be placed.** `handOnStatus` returns `{held, extra, caption}`:
-  the seat's own figures, one more where `sowExtraToCome()` finds a Cloisters step ahead on
-  the walk, and `GEO.lines.handToPlace`. With nothing to place it returns null -- the sow may
-  still be asking (a figure is being taken back) and there is no hand to draw. The Cloisters'
-  two sentences in `SOW_ASKS` were reworded with it.
+- **The hand holds the Cloisters' figure and is not numbered.** `handOnStatus` returns
+  `{held, caption}`: the seat's own figures and one more where `sowExtraToCome()` finds a
+  figure being taken back somewhere ahead on the walk, under `GEO.lines.inHand` -- the caption
+  allocation's hand always had, and now the only one. With nobody to show it returns null:
+  the sow may still be asking (a figure is being taken back) and there is no hand to draw.
+  Every figure is an ordinary one; the paler look stays the Scriptorium's. The Cloisters' two
+  sentences in `SOW_ASKS` were reworded with it.
 
 ## How the board narrows: the seam, before and after
 

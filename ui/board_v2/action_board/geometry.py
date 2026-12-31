@@ -1468,13 +1468,10 @@ REFUSALS = {
 }
 
 LINES = {
-    # NO "inHand" ANY MORE, AND THE REASON IS THAT NOBODY SAYS IT.
-    #
-    # It titled the building frame while the frame held the acolytes you had picked up. The frame
-    # is gone and the hand rides the status line, beside the sentence the turn is already saying
-    # -- a row of figures and how many are to place, with the sentence doing the titling. A line
-    # nothing reads is a string this file would keep translating for a drawing that has no words
-    # in it, so it goes rather than being left for somebody to wonder about.
+    # "inHand" TITLED THE BUILDING FRAME ONCE, AND THE ONE BELOW IS NOT THAT LINE COME BACK. The
+    # frame held the acolytes you had picked up; it went when the hand moved onto the status
+    # line, and its title went with it because nothing read it. The `inHand` further down is the
+    # caption beside the figures on that line.
     # THE SOW'S OPENING LINE, IN TWO FORMS. Hiring belongs to the start of a turn now that
     # "Beginning of Turn" is not a room of its own, so the line offers it -- but only when the
     # stack actually holds something this player may take. Offering a hire that will be refused
@@ -1807,17 +1804,14 @@ LINES = {
     # AND THE HAND IS A STATE THE LINE HAS TO NAME. One press lifts and the next puts down, so
     # between them an acolyte is in the air -- and nothing else on this board says so.
     "allocHolding": "put the Acolyte down",
-    # AND WHAT THE FIGURE BESIDE THE LINE IS CALLED, which is the sow's own caption wearing
-    # allocation's words: the sow counts down what is still to be placed, and allocation holds
-    # exactly one, so there is nothing to count and only something to name.
-    "allocInHand": "in hand",
-    # AND THE SOW'S OWN CAPTION, WHICH COUNTS WHAT IS STILL TO BE PUT DOWN. It read "N left" and
-    # was typed into the page. With a Cloisters in hand the sow goes one tile further than the
-    # hand, so "left" counted the wrong thing at the moment it mattered: "0 left" stood beside
-    # an instruction to put one more down. The figure the Cloisters adds is drawn in the hand
-    # with the others now, and the caption counts them all -- so it is never nought, and a hand
-    # with nothing to place says nothing. Ruled 30 December 2026.
-    "handToPlace": "%s to place",
+    # AND WHAT THE FIGURES BESIDE THE LINE ARE CALLED, WHOEVER LIFTED THEM. This was allocation's
+    # alone -- `allocInHand` -- because allocation holds exactly one and had only something to
+    # name, while the sow counted: "N left", typed into the page. With a Cloisters in hand that
+    # read "0 left" beside an instruction to put one more down. Ruled 30 December 2026: the
+    # figures ARE the count, and a number beside them says it twice. So the sow, a card's lift
+    # and allocation all say this, nothing on the line counts, and a hand with nobody in it is
+    # not drawn.
+    "inHand": "in hand",
     # AND WHAT GIVE ALMS ASKS, WHICH IS A CEILING AND NOT A COUNT TO REACH. Allocation and
     # taxation's step II both ask for an exact number of things; a payment may be any size the
     # seat can afford up to the tile's, and stopping short is an answer rather than a half-

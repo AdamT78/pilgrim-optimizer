@@ -1959,25 +1959,29 @@ Merchant's own offer and not the Bank's, wildcard and Bank together included. Sa
 press's refusal and over everything else; put down with the question. `hirePayLine`, and three
 lines in `geometry.py`: `hirePayAsk`, `hirePayOr`, `hirePayWith`.
 
-**The Cloisters' figure is in the hand.** The count beside the sow read `2 left`, `1 left`,
-`0 left` -- of the seat's own figures -- so with a Cloisters it said `0 left` beside an
-instruction to put one more down, and went on saying it while a figure was taken back. Now:
+**The Cloisters' figure is in the hand, and the hand is not numbered.** The count beside the
+sow read `2 left`, `1 left`, `0 left` -- of the seat's own figures -- so with a Cloisters it
+said `0 left` beside an instruction to put one more down, and went on saying it while a figure
+was taken back. Two rulings the same day: the figures ARE the count, so no number stands
+beside them; and the figure the Cloisters adds is an acolyte like the rest. Now:
 
 | The sow | The line | The hand |
 | --- | --- | --- |
-| lifted, two acolytes and a Cloisters | `Put one down where the sow may continue` | two figures and a third drawn apart, `3 to place` |
-| one down | the same | one and the third, `2 to place` |
-| both down, two places for the extra | `Cloisters — place the extra Acolyte` | the third alone, `1 to place` |
-| the extra down | `Cloisters — take one Acolyte back from the path` | no hand and no count |
+| lifted, two acolytes and a Cloisters | `Put one down where the sow may continue` | three figures, `in hand` |
+| one down | the same | two figures, `in hand` |
+| both of the seat's down, two places for the extra | `Cloisters — place the extra Acolyte` | one figure, `in hand` |
+| the extra down | `Cloisters — take one Acolyte back from the path` | no hand |
 
 Where the extra figure has one place it is still put down for the player, so the third row is
-seen only at a fork. The figure drawn apart wears the look the board already has for one that
-counts and is nobody's acolyte (the Scriptorium's). **`N left` became `N to place` for every
-sow**, Cloisters or not, and a hand with nothing to place is not drawn: nought is never said.
-Whether a figure is still to come is asked of the walk -- the sow is asking for a step, and
-some way on through the steps still lit arrives at a figure being taken back -- so a Cloisters
-on the market and not hired adds nobody. `sowExtraToCome`; the caption is `handToPlace` in
-`geometry.py`.
+seen only at a fork. **Every hand says `in hand` and none is numbered** -- the sow's, a card's
+lift (the Dormitory's `1 left`) and allocation's, which always did -- and a hand with nobody
+in it is not drawn. **A first build drew the extra figure paler, in the Scriptorium's look,
+and counted `3 to place`; both were ruled out before it was pushed:** the paler figure is for
+one that counts and is never placed, and this one is placed. Whether a figure is still to
+come is asked of the walk -- the sow is asking for a step, and some way on through the steps
+still lit arrives at a figure being taken back -- so a Cloisters on the market and not hired
+adds nobody. `sowExtraToCome`; the caption is `inHand` in `geometry.py`, which was
+`allocInHand` while it was allocation's alone.
 
 **Pressed** on the built page: Bank owned with the Infirmary and with the Chapel on the
 market; Bank owned and no wheat (one way to pay, so nothing is asked and nothing said); the
