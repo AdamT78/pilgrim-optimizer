@@ -218,14 +218,18 @@ def test_a_name_and_the_offers_never_disagree_over_any_saved_position() -> None:
     # written for the board. Measured on its own it is four sows, seventeen actions asked and
     # all seventeen open, and twelve steps -- which is the whole of what moved, so nothing
     # closed that was open and nothing saved before it changed.
+    #
+    # AND ONE MORE THE SAME DAY: `scriptorium_and_customs_house_on_a_full_board`. Measured on
+    # its own it is five sows, twenty-six actions asked and all twenty-six open, and ten steps,
+    # which again is the whole of what moved.
     assert dict(counted) == {
-        "positions": 356,
-        "sows": 758,
+        "positions": 357,
+        "sows": 763,
         "sows the board sends as the plain sow": 111,
-        "actions asked": 2185,
-        "open": 1663,
+        "actions asked": 2211,
+        "open": 1689,
         "closed": 522,
-        "steps asked": 694,
+        "steps asked": 704,
     }, dict(counted)
     # AND WHICH NAMES THE CORPUS WITNESSES, so the ones it does not are known and not assumed.
     # The two a tile's cost gives are built by hand below; nothing saved reaches them.

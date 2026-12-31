@@ -11336,6 +11336,45 @@ function seatColumnX(r, j, fw, gap){
   return r.figLeft + slack / 2 + j * (fw + gap);
 }
 
+// WHETHER A CUSTOMS HOUSE IS CARRYING THIS SEAT'S FIGURES ON THIS TILE.
+//
+// ON THE TAXATION TILE FROM THE START, AND EVERYWHERE ONCE TAXATION IS THE ANSWER. The building
+// touches one duty: with Taxation chosen it hands its holder the majority on every duty tile
+// they stand on, the Taxation tile among them. It used to darken nothing until that press --
+// so a seat holding one saw no sign of it while deciding where to sow, which is when the sign
+// is worth having. Ruled 31 December 2026: the figures on the Taxation tile are dark for as
+// long as the building is in play, because nothing else is done there that the building does
+// not carry, and the rest follow when Taxation is chosen.
+//
+// AND IT STAYS DARK THERE WHATEVER IS CHOSEN. The darkness on that one tile says what the
+// building does on it, not what the player picked; with another duty chosen the other tiles
+// are drawn as they always are.
+//
+// NOT IN THE CITY, which is not a duty and which the building therefore does not reach -- that
+// the City is a place and not a duty is this board's own layout, it is what CITY_SLOT is. AND
+// ONLY THIS SEAT'S: it is their building, and an opponent's figures and the neutrals are drawn
+// as they always are. Whether the seat has one to use is the engine's to say and arrives as
+// `S.customsHouse`; which tile Taxation stands on is read off the boxes by taxationSlug().
+function carriedHere(slug, who){
+  if (!S.customsHouse || who !== S.seat || slug === CITY_SLOT) return false;
+  if (slug === taxationSlug()) return true;
+  var answered = answeredResolution();
+  return !!(answered && answered.resolution === "taxation");
+}
+
+// AND WHETHER A SCRIPTORIUM'S EXTRA ACOLYTE STANDS HERE: on every duty tile this seat occupies,
+// and not in the City, which is not a duty.
+//
+// AND NOT ON A TILE THE CUSTOMS HOUSE IS CARRYING. A majority handed over outright is stronger
+// than one acolyte more, so where the robes are dark the ghost has nothing left to say -- and
+// drawn there it says the two add up, which they do not: measured in the engine, a Taxation
+// with both buildings is the Taxation of the Customs House alone. A tile is dark or ghosted and
+// never both. So with Taxation chosen every ghost goes, and before that the one on the
+// Taxation tile is already gone.
+function ghostedHere(slug, who){
+  return !!S.scriptorium && who === S.seat && slug !== CITY_SLOT && !carriedHere(slug, who);
+}
+
 function drawFigures(){
   // THE TAGS GO WITH THEM. They are siblings of the figures rather than children, so a sweep
   // that cleared only `.fig` would leave one behind on every rebuild -- and a stale tag is a
@@ -11522,31 +11561,15 @@ function drawFigures(){
       // AND WHETHER A CUSTOMS HOUSE IS CARRYING THIS SEAT HERE, which darkens the robes rather
       // than adding anything. The building hands its owner the Taxation majority on the duty
       // tiles they stand on, and hands it over whether or not they would have won without it,
-      // so there is nothing to count and nothing to add -- what changed is the comparison, and
-      // what says so is that these are not the acolytes they were a press ago.
-      //
-      // ONLY ONCE TAXATION IS ANSWERED, because that is the only duty the building touches, and
-      // the press that settles it is the board's own half-made turn rather than anything the
-      // engine has been told.
-      //
-      // AND NOT IN THE CITY, which is not a duty and which the building therefore does not
-      // reach. That the City is a place and not a duty is this board's own layout -- it is
-      // what CITY_SLOT is -- so asking it here is reading the drawing, not restating a rule.
-      //
-      // AND ONLY THIS SEAT'S. It is their building; an opponent's figures and the neutrals are
-      // drawn as they always are.
-      var answered = answeredResolution();
-      var inPlay = !!(S.customsHouse && answered && answered.resolution === "taxation"
-                      && slug !== CITY_SLOT && col.who === S.seat);
+      // so there is nothing to count and nothing to add -- what changed is the comparison.
+      // Where and when is carriedHere's to say.
+      var inPlay = carriedHere(slug, col.who);
       // ONE PER DUTY TILE THIS SEAT IS STANDING ON, WHICH IS THE RULE ITSELF: add one to the
       // acolyte total on all Duty tiles the player occupies. Occupies NOW -- the loop is
       // inside a cell that already has this seat's figures in it, so "occupies" is answered
-      // by being here at all, and it stays answered as the figures walk.
-      //
-      // AND THE CITY IS NOT A DUTY, so the building does not reach it. That is this board's
-      // own layout rather than a rule it is restating: CITY_SLOT is what the board calls the
-      // one cell that is not a duty tile.
-      var ghostly = (S.scriptorium && col.who === S.seat && slug !== CITY_SLOT) ? 1 : 0;
+      // by being here at all, and it stays answered as the figures walk. Which tiles is
+      // ghostedHere's to say.
+      var ghostly = ghostedHere(slug, col.who) ? 1 : 0;
       var ghosted = (ghostly > 0 && !tag) ? Math.min(ghostly, fits - shown) : 0;
       for (var g = ghosted - 1; g >= 0; g--){
         var gu = shown + g;

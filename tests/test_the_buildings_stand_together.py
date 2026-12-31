@@ -582,4 +582,8 @@ def test_no_position_offers_a_turn_short_of_a_passive_building_the_seat_holds() 
                     )
     # AND IT LOOKED AT SOMETHING. Measured on the day it was written; a corpus that lost every
     # one of these positions would pass the loop above by reading nothing.
-    assert (held["scriptorium"], held["customs_house"], read) == (16, 21, 606)
+    #
+    # AND ONE WINDOW OF EACH BUILDING AND 106 TURNS MORE, 31 December 2026, with
+    # `scriptorium_and_customs_house_on_a_full_board`: a seat holding both, so its one window
+    # counts once for each, and every one of its 106 turns is read. It was 16, 21 and 606.
+    assert (held["scriptorium"], held["customs_house"], read) == (17, 22, 712)

@@ -1155,6 +1155,39 @@ first acolyte lifted. A holder's bolt asks the same published moments now -- `cl
 -- and no other held card is touched: the Pulpit, the Guild, the Library and the cards that
 trade have a moment after the sow, and the Wagon Yard publishes none.
 
+### The Scriptorium and the Customs House on the figures
+
+Both are passive: no press, and what they do is drawn on the acolytes of the seat that has one
+to use. **Ruled 31 December 2026, and built.**
+
+| In play | Before Taxation is chosen | With Taxation chosen |
+| --- | --- | --- |
+| Scriptorium | a ghost on every duty tile the seat stands on | the same |
+| Customs House | the seat's figures on the Taxation tile are dark | the seat's figures on every duty tile are dark |
+| both | the Taxation tile dark and unghosted, a ghost on the others | every duty tile dark, and no ghost anywhere |
+
+- **The Customs House shows before the press.** It darkened nothing until Taxation was chosen,
+  so a seat holding one saw no sign of it while deciding where to sow. The Taxation tile is
+  dark for as long as the building is in play, and stays dark whatever is then chosen: it
+  says what the building does on that tile, not what the player picked.
+- **A tile is dark or ghosted and never both.** A majority handed over outright is stronger
+  than one acolyte more, so where the robes are dark the ghost has nothing left to say.
+- **Never the City, and never another seat's figures.**
+
+**THE ENGINE ALREADY RESOLVES THE PAIR THIS WAY**, measured on a made position with the seat
+outnumbered on Taxation and on Produce and level on Give Alms. A Taxation gains at most one
+resource with neither building, one with the Scriptorium, three with the Customs House and
+three with both -- and with both it leaves exactly the positions the Customs House alone
+leaves. Every other duty leaves exactly what the Scriptorium alone leaves.
+
+The two questions are `carriedHere` and `ghostedHere`, asked by `drawFigures` for each
+column; which tile carries Taxation is read off the boxes by `taxationSlug()`. The darker robe
+is a placeholder -- `.fig.carried`, the robe at 66% -- until the figure has a cut of its own.
+
+**A POSITION TO PRESS THE PAIR ON:** `A Scriptorium and a Customs House` in the board's list,
+the seat outnumbered on Taxation and on Produce and level on Give Alms, with a guard on its
+note.
+
 ### The Bank: what is left, in order
 
 **REWRITTEN 27 DECEMBER 2026, AFTER THE BANK WAS DRIVEN END TO END.** The list that stood here was

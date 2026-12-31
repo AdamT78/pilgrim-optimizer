@@ -17,6 +17,7 @@ import importlib.util
 import json
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 
@@ -299,15 +300,23 @@ def test_the_ghost_stands_above_the_pile_and_follows_the_figures_that_draw_it(tm
     # also what keeps the Customs House out of the City a few lines above, so looking for it
     # anywhere in the body found the other building's test and guarded nothing -- which a
     # mutation that let the ghost into the City proved by passing.
+    #
+    # AND THE DECISION HAS A NAME NOW. It is `ghostedHere`, asked with this column's tile and
+    # this column's seat, because a second building reads the same answer: a tile the Customs
+    # House is carrying is not ghosted. What it answers is run below, in the page's own code;
+    # this is that the drawing asks it and nothing else.
     decides = re.search(r"var ghostly = ([^;]*);", body)
     assert decides, "nothing decides whether a column is ghosted at all:\n%s" % body
-    decides = decides.group(1)
+    assert decides.group(1) == "ghostedHere(slug, col.who) ? 1 : 0", (
+        "the column is not ghosted by the one question that knows the rule: %s"
+        % decides.group(1))
+    decides = _code(_function(tmpl, "ghostedHere"))
 
     assert "S.scriptorium" in decides, (
         "the building is not read from the dressing, so the board is deciding for itself "
         "whether the seat has one: %s" % decides
     )
-    assert "col.who === S.seat" in decides, (
+    assert "who === S.seat" in decides, (
         "the ghost is not tied to the acting seat's own figures, so another seat's pile is "
         "raised by this seat's building: %s" % decides
     )
@@ -370,33 +379,89 @@ def test_the_ghost_stands_above_the_pile_and_follows_the_figures_that_draw_it(tm
     )
 
 
-def test_a_customs_house_darkens_this_seat_only_once_taxation_is_the_answer(tmpl):
-    """Falsified by darkening before the press, in the City, or on somebody else's figures.
+def _the_two_buildings_on_the_figures(tmpl, cases: str):
+    """Which tiles are dark and which are ghosted, asked of the page's own two questions.
 
-    FOUR TERMS AND EVERY ONE OF THEM EARNS ITS PLACE. The building has to be the seat's to use,
-    which is the engine's to say; Taxation has to be the answer, because it is the only duty
-    the building touches and the press is the board's own half-made turn; the City is not a
-    duty and the building does not reach it; and it is this seat's building, so an opponent's
+    FIVE COLUMNS ARE ASKED EVERY TIME: this seat's on the Taxation tile, on another duty tile and
+    in the City, and another seat's on the Taxation tile and on another duty tile. Each answers
+    `dark`, `ghost`, `plain` -- or `dark+ghost`, which no column may ever be.
+
+    THE TAXATION TILE IS NAMED BY THE HARNESS AND NOT CALLED "taxation", so a page that typed
+    the duty's name instead of asking which tile carries it would not find it here.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    script = "\n".join([
+        "var CITY_SLOT = 'city', TAX = 'the_tile_taxation_is_on', ANSWER = null;",
+        "var S = {seat: 'p1', customsHouse: false, scriptorium: false};",
+        "function taxationSlug(){ return TAX; }",
+        "function answeredResolution(){ return ANSWER; }",
+        _function(tmpl, "carriedHere"),
+        _function(tmpl, "ghostedHere"),
+        "function at(customs, script, answer){",
+        "  S.customsHouse = customs; S.scriptorium = script;",
+        "  ANSWER = answer ? {resolution: answer} : null;",
+        "  var out = {};",
+        "  [['tax', TAX, 'p1'], ['other', 'another_tile', 'p1'], ['city', CITY_SLOT, 'p1'],",
+        "   ['theirsOnTax', TAX, 'p2'], ['theirsOther', 'another_tile', 'p2']]",
+        "  .forEach(function(c){",
+        "    var said = [];",
+        "    if (carriedHere(c[1], c[2])) said.push('dark');",
+        "    if (ghostedHere(c[1], c[2])) said.push('ghost');",
+        "    out[c[0]] = said.join('+') || 'plain'; });",
+        "  return out; }",
+        "process.stdout.write(JSON.stringify(%s));" % cases,
+    ])
+    done = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True)
+    return json.loads(done.stdout)
+
+
+def test_a_customs_house_darkens_the_taxation_tile_from_the_start_and_the_rest_with_taxation(tmpl):
+    """Falsified by a Taxation tile that shows nothing of the building until Taxation is pressed.
+
+    THE BUILDING TOUCHES ONE DUTY AND SHOWED NOTHING UNTIL IT WAS CHOSEN. A seat holding a Customs
+    House saw no sign of it while deciding where to sow, which is when the sign is worth having.
+    Ruled 31 December 2026: this seat's figures on the Taxation tile are dark for as long as the
+    building is in play, and its figures on every other duty tile follow when Taxation is the
+    answer -- which is when the building hands over the majority on all of them.
+
+    AND THE TAXATION TILE STAYS DARK WHATEVER IS CHOSEN. The darkness there says what the
+    building does on that tile and not what the player picked.
+
+    THE TERMS IT ALWAYS HAD STILL EARN THEIR PLACE: the building has to be the seat's to use,
+    which is the engine's to say; the City is not a duty and is not reached; and an opponent's
     figures and the neutrals are drawn as they always are.
 
-    DROP ANY ONE AND THE DRAWING TELLS A LIE a player would believe: that the building is doing
-    something before it is, somewhere it cannot, or for somebody it is not.
+    Falsify: darken nothing until the press; darken every tile from the start; let the Taxation
+    tile lighten when another duty is chosen; darken the City, or somebody else's figures, or
+    a seat with no building.
     """
-    body = _function(tmpl, "drawFigures")
+    got = _the_two_buildings_on_the_figures(tmpl, """({
+      start: at(true, false, null), taxation: at(true, false, 'taxation'),
+      another: at(true, false, 'produce_wheat'), tithe: at(true, false, 'tithe'),
+      noBuilding: at(false, false, 'taxation')
+    })""")
 
-    assert "S.customsHouse" in body, (
-        "whether the seat holds the building is not read from the dressing, so the board is "
-        "deciding a rule for itself:\n%s" % body
-    )
-    assert re.search(r'answered\.resolution === "taxation"', body), (
-        "the robes change whatever duty is chosen, and the building only touches Taxation"
-    )
-    assert re.search(r"slug !== CITY_SLOT", body), (
-        "the City is darkened, and the building does not reach it"
-    )
-    assert re.search(r"col\.who === S\.seat", body), (
-        "somebody else's figures are darkened by this seat's building"
-    )
+    plain = {"city": "plain", "theirsOnTax": "plain", "theirsOther": "plain"}
+    # ---- FROM THE START: THE TAXATION TILE AND NOTHING ELSE.
+    assert got["start"] == {"tax": "dark", "other": "plain", **plain}, (
+        "before anything is chosen the Customs House is not shown on the Taxation tile alone: %s"
+        % (got["start"],))
+    # ---- WITH TAXATION THE ANSWER: EVERY DUTY TILE THIS SEAT STANDS ON, AND NOT THE CITY.
+    assert got["taxation"] == {"tax": "dark", "other": "dark", **plain}, (
+        "with Taxation chosen the building is not shown on every duty tile the seat stands on, "
+        "or is shown somewhere it does not reach: %s" % (got["taxation"],))
+    # ---- WITH ANOTHER DUTY OR A TITHE CHOSEN: THE TAXATION TILE STILL, AND STILL ALONE.
+    for case in ("another", "tithe"):
+        assert got[case] == {"tax": "dark", "other": "plain", **plain}, (
+            "with something other than Taxation chosen the drawing changed: %s" % (got[case],))
+    # ---- AND A SEAT WITH NO BUILDING IN PLAY IS DRAWN AS IT ALWAYS IS, Taxation or not.
+    assert set(got["noBuilding"].values()) == {"plain"}, (
+        "figures are darkened for a seat with no Customs House to use: %s" % (got["noBuilding"],))
+
+    body = _function(tmpl, "drawFigures")
+    assert re.search(r"var inPlay = carriedHere\(slug, col\.who\);", body), (
+        "the pieces are not darkened by the one question that knows the rule")
     assert re.search(r'el\("div", "fig" \+ \(inPlay \? " carried" : ""\)', body), (
         "the pieces do not carry the mark the stylesheet dresses"
     )
@@ -410,3 +475,47 @@ def test_a_customs_house_darkens_this_seat_only_once_taxation_is_the_answer(tmpl
     assert not re.search(r"\.fig\.carried\{filter:brightness\(", tmpl), (
         "the whole figure is darkened, face and hands included, which reads as bad lighting"
     )
+
+
+def test_a_tile_is_dark_or_ghosted_and_never_both(tmpl):
+    """Falsified by a ghost standing behind figures the Customs House is carrying.
+
+    A MAJORITY HANDED OVER OUTRIGHT IS STRONGER THAN ONE ACOLYTE MORE. Measured in the engine on
+    31 December 2026: a Taxation with both buildings offers exactly what a Taxation with the
+    Customs House alone offers, and every other duty exactly what the Scriptorium alone offers.
+    So where the robes are dark the ghost has nothing left to say, and drawn there it says the
+    two add up. With both in play the Taxation tile is dark and unghosted from the start, and
+    once Taxation is chosen every ghost goes.
+
+    AND A SCRIPTORIUM ALONE IS NOT TOUCHED. Its ghosts stand on every duty tile the seat
+    occupies whatever is chosen, Taxation included, because nothing is carrying those tiles.
+
+    Falsify: ghost a dark tile; drop the ghosts whenever Taxation is chosen, building or no;
+    ghost the City; ghost another seat's pile; ghost a seat with no Scriptorium.
+    """
+    got = _the_two_buildings_on_the_figures(tmpl, """({
+      bothStart: at(true, true, null), bothTaxation: at(true, true, 'taxation'),
+      bothAnother: at(true, true, 'produce_wheat'),
+      scriptStart: at(false, true, null), scriptTaxation: at(false, true, 'taxation'),
+      customsTaxation: at(true, false, 'taxation'), neither: at(false, false, null)
+    })""")
+
+    plain = {"city": "plain", "theirsOnTax": "plain", "theirsOther": "plain"}
+    for case, drawn in got.items():
+        assert "dark+ghost" not in drawn.values(), (
+            "%s: a tile is drawn dark and ghosted at once: %s" % (case, drawn))
+    # ---- BOTH IN PLAY: the Taxation tile is the Customs House's from the start, the others
+    # are the Scriptorium's until Taxation is chosen, and then they are all the Customs House's.
+    assert got["bothStart"] == {"tax": "dark", "other": "ghost", **plain}, got["bothStart"]
+    assert got["bothAnother"] == {"tax": "dark", "other": "ghost", **plain}, got["bothAnother"]
+    assert got["bothTaxation"] == {"tax": "dark", "other": "dark", **plain}, (
+        "with both buildings and Taxation chosen a ghost is still standing: %s"
+        % (got["bothTaxation"],))
+    # ---- A SCRIPTORIUM ALONE: every duty tile this seat stands on, chosen or not.
+    for case in ("scriptStart", "scriptTaxation"):
+        assert got[case] == {"tax": "ghost", "other": "ghost", **plain}, (
+            "%s: a Scriptorium with no Customs House lost or gained a ghost: %s"
+            % (case, got[case]))
+    # ---- AND NO SCRIPTORIUM, NO GHOST, whatever the Customs House is doing.
+    assert "ghost" not in got["customsTaxation"].values(), got["customsTaxation"]
+    assert set(got["neither"].values()) == {"plain"}, got["neither"]
