@@ -2086,45 +2086,65 @@ that table and to the guards that quote it.
 **Step 4's line, built:** a hire fee paid in silver read `In use this turn -- 1 wheat to the
 bank` on the card, and reads `In use this turn -- 1 silver to the bank (Bank)`.
 
-**RULED, AND NOT YET BUILT: THE MILL IS WORKED OUT BEFORE THE BANK.** `docs/rules/Buildings.md`
-says the Bank is offered against ordination's wheat "after any Mill waiver"; the engine and the
-table lower on the same page apply the Bank first. The designer ruled for the sentence on
-30 December 2026 -- see "The Mill is worked out before the Bank" under Outstanding below.
+**RULED AND CLOSED: THE MILL AND THE BANK AT ORDINATION.** The Mill frees a step for each wheat
+held, up to two, and the Bank pays the steps the Mill does not cover. Ruled 31 December 2026,
+and it is what the engine does -- see "The Mill and the Bank at Ordination" under Outstanding
+below, which also records the ruling of the day before that this one reverses.
 
 **NOT ON THIS LIST, AND DELIBERATELY.** The Confession Box is a rule and not a gap -- the round end
 pays for it with no substitution in the path, and it is the only hire fee in the game silver cannot
 settle.
 
-### The Mill is worked out before the Bank, and the engine does it the other way
+### The Mill and the Bank at Ordination: ruled, and nothing to build
 
-**Ruled 30 December 2026, and recorded as open: nothing is changed yet.** The case put to the
-designer was a seat with a Mill and a Bank, one wheat and four silver, ordaining twice. Read
-strictly, "the Mill is worked out first and leaves nothing to pay, so the Bank has nothing to
-do. But you only hold 1 wheat and the Mill needs you to hold 2, so read strictly you could
-Ordain only once." The ruling: "it should work like this". And to whether silver may be HELD in
-place of wheat, so that a Bank's silver would count towards what the Mill asks a seat to hold:
-"no".
+**Ruled 31 December 2026. CLOSED: the engine already does it, and nothing is changed.** The
+rule, in the three sentences the designer agreed to:
 
-**What the engine does today**, measured with a Mill, a Bank and an Infirmary in hand and four
-silver:
+1. **The Mill makes one Ordain free for each wheat the seat holds, up to two.** That wheat
+   stays in the seat's hand.
+2. **Every other Ordain is an ordinary paid one, at 1 wheat.** Wheat held for the Mill cannot
+   also be the wheat that is paid.
+3. **The Bank may pay those ordinary Ordains in silver, exactly as it would with no Mill.**
+   Silver never counts as wheat held.
 
-| Wheat held | One step | Two steps | Three steps |
+So the Bank only ever touches a payment and never the holding, and a Mill can only help: where
+a seat holds no wheat the Mill does nothing, and the seat pays what a seat with no Mill pays.
+
+**What it gives**, with four silver in hand, read off `ways_to_pay` in
+`pilgrim/rules/payment.py` on 31 December 2026:
+
+| Wheat held | One Ordain | Two Ordains | Three Ordains |
 | --- | --- | --- | --- |
-| 3 | free | free | 1 wheat, or 1 silver |
-| 1 | free | 1 silver | 2 silver |
 | 0 | 1 silver | 2 silver | 3 silver |
+| 1 | free | 1 silver | 2 silver |
+| 2 | free | free | 1 silver |
+| 3 | free | free | 1 wheat, or 1 silver |
 
-A Mill alone ordains once on one wheat and not at all on none. So the Bank is applied first --
-its silver stands in for the wheat a seat is short of -- and the Mill then waives what is
-held. Under the ruling the second row's two steps are not on offer, and the third row is the
-ruling's own question read further: a seat that holds no wheat holds none for the Mill either.
+In every cell a Mill and a Bank together cost what a Bank alone costs, or less. A Mill alone
+ordains once on one wheat, twice on two, and not at all on none.
 
-**To be said when it is built, because the ruling was given on one case:** what a seat with a
-Mill, a Bank and NO wheat may do -- a Bank alone ordains once there on one silver, and
-`A Bank spent on a hire's fee` is a position that stands on it; and whether the Bank may buy
-a step beyond the ones the Mill covers. It is an engine change, and it moves the Ordination
-row of the Bank's table in `docs/rules/Buildings.md`, the scenarios written for the
-Bank-before-Mill order, and every corpus figure that counts them.
+**THE RULING OF 30 DECEMBER 2026 IS REVERSED, AND THIS IS WHY IT IS KEPT HERE.** The case put to
+the designer the day before was a seat with a Mill and a Bank, one wheat and four silver,
+ordaining twice. Read strictly, "the Mill is worked out first and leaves nothing to pay, so
+the Bank has nothing to do. But you only hold 1 wheat and the Mill needs you to hold 2, so
+read strictly you could Ordain only once." The ruling then: "it should work like this". Read
+the same way with no wheat, that seat could not Ordain at all where a seat holding only a Bank
+ordains for a silver -- and at one wheat the Bank alone ordains twice, for a wheat and a
+silver, where the Mill and the Bank together would stop at once. The designer on
+31 December 2026: "this should not be the case. At the same time, a requirement of holding
+wheat is not the same as spending wheat, which is the utility of the bank, to change a
+transaction to silver." Both halves stand in the three sentences above. **The answer of
+30 December to whether silver may be HELD in place of wheat is unchanged: "no".**
+
+**IT WAS DESCRIBED BADLY, AND THAT IS WHAT WAS RULED AGAINST.** The engine's order was written
+here as "the Bank is applied first -- its silver stands in for the wheat a seat is short of",
+which reads as silver being held as wheat. It never was: the silver pays for the Ordains the
+Mill does not cover, and the Mill is asked only about wheat that is really in the hand.
+`shown_wheat` before `waived_wheat` in `Price` is that order, and
+`test_the_bank_is_taken_before_the_mill` in `tests/test_payment_price.py` holds it.
+
+**Give Alms** paid in wheat is priced by the same sum, so the Mill's half of the rule is
+already there. The Bank is not offered against it -- entry 6c of the Bank's list above.
 
 ### The relocation question has never been played
 
