@@ -1406,13 +1406,6 @@ body.measuring #canvaskeys{display:block}
    is the 50 the press was drawn at. `object-fit:contain` on the rule above keeps the cut's shape
    inside the box it now has, so a square cut is drawn exactly as before. */
 .binfo .mark img{position:absolute;inset:0;width:100%;height:100%}
-/* AND A COMMITTED STEP'S ROW, which is words rather than pictures: a player choosing between
-   buying and selling needs to read both, and three questions can be open at once. */
-.bisteps{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;pointer-events:auto}
-.bistep{background:transparent;border:1px solid #46413a;border-radius:3px;color:var(--dim,#8a8a8a);
-  cursor:pointer;font:400 11px/15px Georgia,serif;padding:1px 6px;pointer-events:auto}
-.bistep:hover,.bistep:focus-visible{color:var(--ink);border-color:var(--line)}
-.bistep.on{color:var(--ink);border-color:var(--line)}
 
 /* ===== THE HAND, BESIDE THE SENTENCE THE LINE ALREADY SAYS ================================== */
 #status{white-space:nowrap}
@@ -3197,16 +3190,18 @@ var S = {
   named_roads: 0,
   // AND THE COMMITTED STEP BEING ASSEMBLED, which is a decision of its own and not part of a turn.
   //
-  // A SECOND KIND OF DECISION, SENT SEPARATELY. A conversion at the Grain Store, a workforce move
-  // at the Pulpit, the Guild's merchant step: each is sent BEFORE the turn and moves the position,
-  // and the engine takes one use of a building per turn -- so the amount has to be said before the
-  // send rather than pressed up afterwards.
+  // A SECOND KIND OF DECISION, SENT SEPARATELY. A hire, the Guild's merchant step, a trade at
+  // the Grain Store: each is sent BEFORE the turn and moves the position.
   //
-  // FOUR FIELDS BECAUSE THE STEPS DIFFER IN FOUR WAYS: which card, which direction, how much, and
-  // what pays to hire the card where it is not already the player's. Measured over played games, a
-  // card is never offered from two sources at once, so the source follows from the card and is not
-  // asked; the amounts offered run from one without a gap, so they can be pressed up.
-  step: {building: null, direction: null, amount: 0, payment: null},
+  // THE TAKING BEING ASKED: which card, and what pays to hire it where the fee can be met more
+  // than one way. Measured over played games, a card is never offered from two sources at
+  // once, so the source follows from the card and is not asked.
+  step: {building: null, payment: null},
+  // AND THE TRADE BEING ASKED ON THE COUNTERS: which card, which stock the player wants more
+  // of, and how many. The engine takes one use of a building a turn, so the amount is said
+  // before the send rather than pressed up afterwards; the amounts a card offers run from one
+  // without a gap, so they are pressed up a unit at a time and stepped back the same way.
+  trade: {building: null, gets: null, amount: 0},
   // AND WHICH BUILDINGS' OWN ABILITIES HAVE BEEN TAKEN THIS TURN.
   //
   // THREE OF THE FOUR ARE A YES AND NOTHING MORE. The Scriptorium stands in for an acolyte, the
@@ -3529,6 +3524,10 @@ function phaseLine(){
   // because the card that asked is waiting on one of the framed stocks.
   var fee = hirePayLine();
   if (fee) return fee;
+  // AND A TRADE BEING ASKED THERE, NEXT: a card's fee is paid before its trade, so the two are
+  // never both open, and this is the question the same counters are framed for.
+  var trade = tradeLine();
+  if (trade) return trade;
   // AND A CARD'S OWN RELOCATION ASKS BEFORE ANY OF IT, because it is open now and every line
   // below describes a turn that is not being assembled yet.
   if (MOVE) return moveAsk();
@@ -4462,7 +4461,11 @@ function drawHirePress(e, f, b){
   //
   // AND NOT ON A CARD PAID WITH ON THE COUNTERS, for the reason a passive one has none: there
   // is nothing in this corner to press. See paidOnCounters.
-  var bolt = mine && singleActCard(b) && !passiveCard(b) && !paidOnCounters(b);
+  //
+  // AND A CARD THAT TRADES CARRIES IT TOO, for whoever holds it or has hired it this turn: the
+  // press opens the trade. It had a row of buttons instead and no mark at all.
+  var trades = tradeCard(b);
+  var bolt = mine && (singleActCard(b) || trades) && !passiveCard(b) && !paidOnCounters(b);
   // AND A CARD ALREADY YOURS IS NOT A CARD TO BUY, so when it has no bolt to offer either the
   // corner has nothing at all to say and stands empty.
   //
@@ -4496,7 +4499,11 @@ function drawHirePress(e, f, b){
   // AND A HIRE IS LIT BY A STEP THAT TAKES IT, AND BY NOTHING ELSE. It used to light as well
   // where some whole turn hired the building as it went, and a press there only SAID so: the
   // fee was shown leaving the counters and was taken at the confirm. Every hire is a step now.
-  var can = bolt ? !!taking.length : (hireableNow(b) && !!taking.length);
+  //
+  // AND A TRADE IS LIT BY A TRADE ON OFFER, which is not a taking: it carries a direction and
+  // an amount, and is counted by tradeStepsOn.
+  var can = bolt ? (trades ? !!tradeStepsOn(b.id).length : !!taking.length)
+                 : (hireableNow(b) && !!taking.length);
   var key = bolt ? "use" : "hire";
   var B = GEO.buildings, side = B.hire;
   // AND IT STANDS ON THE SAME PLATE A DUTY ACTION'S ICONS STAND ON, holding one mark instead of
@@ -4541,6 +4548,9 @@ function drawHirePress(e, f, b){
 // payment on this board is asked: the press names the card and the player's own stocks answer.
 // With one way to pay there is nothing to ask and the step goes at once.
 function takeStepOf(id, mine){
+  // AND A CARD IN HAND THAT TRADES OPENS ITS TRADE. There is no taking to send: the building
+  // is the seat's, or hired, and what is left to say is which way and how much.
+  if (mine && tradeCard(buildingById(id))) return openTheTrade(id);
   var left = takingStepsLeft(id, mine);
   if (!left.length) return false;
   // AND THE SAME PRESS PUTS AN OPEN QUESTION DOWN. The mark is the only control this question
@@ -4553,7 +4563,7 @@ function takeStepOf(id, mine){
   // them, and the step that was going to move them no longer on offer.
   if (MOVE) closeTheMove();
   if (left.length > 1 && takingPaysOf(id, mine).length > 1){
-    S.step = {building: id, direction: null, amount: 0, payment: null};
+    S.step = {building: id, payment: null};
     drawRoundPanel();
     drawPlayerBoard();
     setStatus();
@@ -4704,9 +4714,34 @@ function sendTheStep(step){
                      building: step.building, source: step.source,
                      payment: step.payment || null});
   MERCHANT_WAS = S.merchant;
-  S.step = {building: null, direction: null, amount: 0, payment: null};
+  S.step = {building: null, payment: null};
+  S.trade = {building: null, gets: null, amount: 0};
+  // AND THE HIRE OF A BUILDING THAT TRADES GOES STRAIGHT ON TO ITS TRADE. The press that took
+  // the card was a press for what the card does; the fee is the first half of it. Remembered
+  // across the send because the trade is asked of the position that comes back.
+  TRADE_NEXT = (step.source !== OWN_ACTIVE && tradeCard(buildingById(step.building)))
+             ? step.building : null;
   sendDecision("turn_step", step.id);
   return true;
+}
+
+//: THE CARD WHOSE TRADE FOLLOWS THE HIRE JUST SENT, or null. See sendTheStep.
+var TRADE_NEXT = null;
+
+// AND THE TRADE IS OPENED ON THE POSITION THE HIRE LEFT. The building is in hand there and its
+// trades are on offer; where the hire did not take -- a refusal, a game that went away -- it is
+// neither, and openTheTrade finds nothing to open.
+//
+// AND ITS CARD IS OPENED AGAIN, because every decision puts the card down: the round end's
+// telling takes the panel whether or not a round ended, and what is left on screen is a
+// drawing nothing is asking about. A trade is asked of the card on screen, so the card the
+// player pressed is put back there for the second half of what they pressed it for.
+function goOnToTheTrade(){
+  var id = TRADE_NEXT;
+  TRADE_NEXT = null;
+  if (!id || !tradeStepsOn(id).length) return;
+  BUILDING_SEL = id;
+  openTheTrade(id);
 }
 
 // AND THE MERCHANT ROLLS WHERE THE STEP MOVED HIM.
@@ -4827,17 +4862,24 @@ function hirePayAsk(){
 function hirePayLine(){
   var q = hirePayAsk();
   if (!q || !thisColumnIsPlaying()) return null;
-  var b = buildingById(q.id), plain = [], banked = [], i, said;
+  var b = buildingById(q.id), plain = [], banked = [], i;
   for (i = 0; i < q.want.length; i++)
     (feeIsTheBanks(b, q.want[i]) ? banked : plain).push(b.hireCost + " " + q.want[i]);
-  said = plain.length > 1
+  return GEO.lines.hirePayAsk.replace("%s", b.name).replace("%s", waysSaid(plain, banked));
+}
+
+// THE WAYS A THING MAY BE PAID, AS ONE CLAUSE: the stocks that pay it plainly, then the one the
+// Bank's silver makes possible, named as the Bank's. A fee's and a Brewery's wheat are said by
+// the same two pieces, so they are joined here once.
+function waysSaid(plain, banked){
+  var said = plain.length > 1
     ? GEO.lines.hirePayOr.replace("%s", plain.slice(0, -1).join(", "))
                          .replace("%s", plain[plain.length - 1])
     : plain.join("");
   if (banked.length)
     said = GEO.lines.hirePayWith.replace("%s", said).replace("%s", banked[0])
                                 .replace("%s", theBanksName());
-  return GEO.lines.hirePayAsk.replace("%s", b.name).replace("%s", said);
+  return said;
 }
 
 // WHETHER THIS STOCK IS ONE THE OPEN CARD WOULD TAKE. The alms box asks `almsWantsMore`; this is
@@ -4849,68 +4891,169 @@ function hirePayWants(key){
   return false;
 }
 
-// THE COMMITTED STEPS A CARD OFFERS, DRAWN AS THE THREE QUESTIONS THEY ASK.
+// A TRADE, ASKED ON THE PLAYER'S OWN COUNTERS.
 //
-// A ROW RATHER THAN THE CORNER. Every other press in this panel answers one question and the
-// corner holds one at a time; a committed step can have its direction, its amount and its hire
-// payment all open at once, and a player choosing between buying and selling needs to see both
-// words rather than one picture.
+// IT WAS A ROW OF BUTTONS ON THE CARD: "Use this building now", a word for each direction, an
+// amount pressed up, the fee's resource and "Commit". Every other payment on this board is
+// answered on the stocks it is paid from, and the fee travelled inside the trade, so it was
+// the one hire not paid at the press. Ruled 30 December 2026.
 //
-// AND THE SEND IS THE LAST OF THEM, lit only once one step is left -- the turn's own rule, read
-// again for a smaller list. A step half-answered is not a decision the engine has.
-function drawStepPresses(e, f, b){
-  if (!b || !stepsOn(b.id)) return;
-  // AND A TAKING IS PRESSED IN THE CORNER, NOT HERE. A step that only names its source and its
-  // price is the building being taken -- hiring the Guild, or using the one you hold -- and that
-  // is the mark's press now. "Use this building now" was the only way to reach it and is gone.
-  if (takingStepsOn(b.id, false).length || takingStepsOn(b.id, true).length) return;
-  var row = el("div", "bisteps", null, e);
-  var mine = (S.step.building === b.id);
-  // THE CARD FIRST, because the other three are questions about a step on THIS card and the board
-  // has to know which card is being talked about before it can ask them.
-  if (!mine){
-    stepButton(row, GEO.lines.stepUse, false, function(){ pressStep("building", b.id); });
-    return;
+// THE CORNER OPENS IT AND THE COUNTERS ANSWER IT. A building on the market is hired by its
+// mark, like any other, and the trade follows from a building in hand; a holder's bolt opens
+// the trade directly. What is asked depends on the card and is read off what the engine offers:
+//
+//   ONE TRADE, ONE WAY TO PAY IT -- the Brewery's wheat for two silver -- goes at the press.
+//   ONE TRADE, TWO WAYS TO PAY IT -- the same with a Bank in hand -- frames the stocks that
+//     could pay, and a press on one sends it, as a fee is answered.
+//   MANY TRADES -- either way, any amount -- frames the two stocks the card moves. A press on
+//     one is one more of it, a press on the other steps back, and Confirm sends what stands.
+//
+// THE TRADES A CARD IN HAND STILL OFFERS. From a building in hand and no other: a conversion
+// from the market carries its hire's fee with it, and that is the step this board no longer
+// sends.
+function tradeStepsOn(id){
+  var out = [], i, one;
+  for (i = 0; i < LIVE_STEPS.length; i++){
+    one = LIVE_STEPS[i];
+    if (one.building === id && one.source === OWN_ACTIVE && one.trade) out.push(one);
   }
-  var ways = stepValuesOf("direction"), i;
-  for (i = 0; i < ways.length; i++)
-    stepButton(row, stepWord(ways[i]), S.step.direction === ways[i],
-               (function(which){ return function(){ pressStep("direction", which); }; })(ways[i]));
-  // AND THE AMOUNT, PRESSED UP. One button whose face is the count so far; it stops where no step
-  // on offer takes another, which is the dead end every step since the sixth has had to close.
-  if (stepValuesOf("amount").length)
-    stepButton(row, GEO.lines.stepAmount.replace("%s", String(S.step.amount)),
-               !!S.step.amount,
-               function(){ if (stepWantsMore()) pressStep("amount", S.step.amount + 1); });
-  var pays = stepValuesOf("payment");
-  if (pays.length > 1)
-    for (i = 0; i < pays.length; i++)
-      stepButton(row, pays[i], S.step.payment === pays[i],
-                 (function(which){ return function(){ pressStep("payment", which); }; })(pays[i]));
-  var made = stepMade();
+  return out;
+}
+
+// WHETHER THEY ARE ALL ONE TRADE, differing only in what pays for it.
+function oneTrade(steps){
+  for (var i = 1; i < steps.length; i++)
+    if (steps[i].direction !== steps[0].direction || steps[i].amount !== steps[0].amount)
+      return false;
+  return true;
+}
+
+// THE TRADE BEING ASKED, or null. Of the card on screen, as a fee is: the press that opened it
+// named a card, and a question about a card nobody is reading is not being asked. And of the
+// column that is playing -- see thisColumnIsPlaying.
+function tradeAsk(){
+  var b = buildingById(BUILDING_SEL), steps;
+  if (!b || panelShowing() !== PANEL_CARD || S.trade.building !== b.id) return null;
+  if (!thisColumnIsPlaying()) return null;
+  steps = tradeStepsOn(b.id);
+  return steps.length ? {id: b.id, steps: steps, one: oneTrade(steps)} : null;
+}
+
+// THE PRESS IN THE CORNER. The same press puts an open trade down, for the reason a
+// relocation's does: the mark is the only control the question has.
+function openTheTrade(id){
+  var steps = tradeStepsOn(id);
+  if (!steps.length) return false;
+  if (S.trade.building === id) S.trade = {building: null, gets: null, amount: 0};
+  else if (steps.length === 1 && oneTrade(steps)) return sendTheStep(steps[0]);
+  else S.trade = {building: id, gets: null, amount: 0};
+  render();
+  drawPlayerBoard();
+  return true;
+}
+
+// THE STEP THE PRESSES HAVE NAMED, or null while nothing is pressed -- or everything pressed
+// has been stepped back, which leaves an amount of nought and no trade on offer brings that.
+function tradeChosen(q){
+  var i, t;
+  for (i = 0; i < q.steps.length; i++){
+    t = q.steps[i].trade;
+    if (t.gets.resource === S.trade.gets && t.gets.amount === S.trade.amount) return q.steps[i];
+  }
+  return null;
+}
+
+// WHAT A PRESS ON THIS STOCK WOULD LEAVE CHOSEN, or null where it is not a press the trade
+// takes. One more of the stock being gathered, while some trade on offer brings in that many;
+// or one back, pressed on the stock being handed over.
+function tradeAfterPress(q, key){
+  var now = S.trade, made = tradeChosen(q), i, t;
+  if (made && now.gets !== key){
+    if (made.trade.gives.resource !== key) return null;
+    return {gets: now.gets, amount: now.amount - 1};
+  }
+  for (i = 0; i < q.steps.length; i++){
+    t = q.steps[i].trade;
+    if (t.gets.resource === key && t.gets.amount === now.amount + 1)
+      return {gets: key, amount: now.amount + 1};
+  }
+  return null;
+}
+
+// WHETHER THIS STOCK TAKES A PRESS, which is what frames it.
+function tradeWants(key){
+  var q = tradeAsk(), i;
+  if (!q) return false;
+  if (!q.one) return !!tradeAfterPress(q, key);
+  for (i = 0; i < q.steps.length; i++)
+    if (q.steps[i].trade.gives.resource === key) return true;
+  return false;
+}
+
+function tradePress(key){
+  var q = tradeAsk(), i, next;
+  if (!q || !tradeWants(key)) return false;
+  sfxWake(); sfx(resourceCue(key));
+  if (q.one){
+    for (i = 0; i < q.steps.length; i++)
+      if (q.steps[i].trade.gives.resource === key) return sendTheStep(q.steps[i]);
+    return false;
+  }
+  next = tradeAfterPress(q, key);
+  S.trade = {building: q.id, gets: next.gets, amount: next.amount};
+  render();
+  drawPlayerBoard();
+  return true;
+}
+
+// AND THE TRADE CONFIRM SENDS, or null: a trade pressed up. One that is not pressed up -- the
+// Brewery's -- never has anything chosen, and goes on the press that picks how it is paid.
+function tradeToSend(){
+  var q = tradeAsk();
+  return q ? tradeChosen(q) : null;
+}
+
+// HOW MANY OF WHAT, as the line says it.
+function tradeAmount(side){
+  return side.amount + " " + side.resource;
+}
+
+// AND WHAT THE LINE SAYS WHILE A TRADE IS ASKED, or null where none is.
+function tradeLine(){
+  var q = tradeAsk(), b, i, t, made, plain = [], banked = [], unit = null, ways = {}, many = 0;
+  if (!q) return null;
+  b = buildingById(q.id);
+  if (q.one){
+    for (i = 0; i < q.steps.length; i++){
+      t = q.steps[i].trade;
+      (t.bank ? banked : plain).push(tradeAmount(t.gives));
+    }
+    return GEO.lines.tradePressOne.replace("%s", b.name).replace("%s", waysSaid(plain, banked))
+                                  .replace("%s", tradeAmount(q.steps[0].trade.gets));
+  }
+  made = tradeChosen(q);
   if (made)
-    stepButton(row, GEO.lines.stepSend, false, function(){ sendDecision("turn_step", made.id); });
+    return GEO.lines.tradeMade.replace("%s", b.name).replace("%s", tradeAmount(made.trade.gives))
+                              .replace("%s", tradeAmount(made.trade.gets));
+  // NOTHING PRESSED: THE RATE, READ OFF THE SMALLEST TRADE EACH WAY, and whether it goes both.
+  for (i = 0; i < q.steps.length; i++){
+    t = q.steps[i].trade;
+    if (t.gets.amount !== 1 || ways[t.gets.resource]) continue;
+    ways[t.gets.resource] = true;
+    many += 1;
+    if (!unit) unit = t;
+  }
+  if (many > 1)
+    return GEO.lines.tradeEither.replace("%s", b.name).replace("%s", tradeAmount(unit.gives))
+                                .replace("%s", tradeAmount(unit.gets));
+  return GEO.lines.tradeOneWay.replace("%s", b.name).replace("%s", tradeAmount(unit.gives))
+                              .replace("%s", tradeAmount(unit.gets))
+                              .replace("%s", stockName(unit.gets.resource));
 }
 
-// ONE BUTTON, SO THE ROW HAS ONE SPELLING OF WHAT A BUTTON IS.
-function stepButton(row, words, on, pressed){
-  var one = el("button", "bistep" + (on ? " on" : ""), null, row);
-  one.type = "button";
-  one.textContent = words;
-  one.addEventListener("click", function(ev){
-    ev.stopPropagation();
-    sfxWake(); sfx("select");
-    pressed();
-  });
-  return one;
-}
-
-// AND WHAT A DIRECTION IS CALLED, IN THE GAME'S OWN WORDS. The engine's names are
-// `buy_wheat` and `sell_piety`; the board says them the way the rest of this page says things,
-// and the wording is published rather than written here.
-function stepWord(direction){
-  var said = GEO.lines["step_" + direction];
-  return said || direction.replace(/_/g, " ");
+// A STOCK'S NAME AS THE PLAYER BOARD WRITES IT, which is its key with a capital.
+function stockName(key){
+  return key.charAt(0).toUpperCase() + key.slice(1);
 }
 
 // WHICH QUESTION, IF ANY, THIS CARD'S OWN ABILITY ANSWERS.
@@ -5215,6 +5358,14 @@ function singleActCard(b){
 // IT IS A SINGLE ACT ALL THE SAME, which is why this is asked beside that one rather than
 // folded into it: the HIRE of a passive building is taken whole in one press, so a stranger's
 // corner carries the hire mark exactly as it did. Only the owner's corner changes.
+// AND IS THIS A CARD THAT TRADES, which the corner opens on the player's own counters.
+//
+// ASKED OF THE SET, for singleActCard's reason: a holder's Grain Store with nothing to sell and
+// no silver offers no step, and its corner still has to say "yours, and not now".
+function tradeCard(b){
+  return !!b && (GEO.tradeBuildings || []).indexOf(b.id) >= 0;
+}
+
 function passiveCard(b){
   return !!b && ((BUILDINGS && BUILDINGS.passive) || []).indexOf(b.id) >= 0;
 }
@@ -5516,6 +5667,11 @@ function buildingTerms(b){
   // is where those live, and no new sentence is invented here.
   if (b.reason === BUILDING_REASON_IN_EFFECT) return "In effect for the rest of this turn";
   if (b.reason === BUILDING_REASON_USED) return "Used this turn";
+  // AND A BUILDING THAT TRADES, HIRED AND NOT YET TRADED WITH, IS NOT STILL FOR HIRE. Its fee
+  // is paid and the row goes on quoting one, because the position it describes has a Grain
+  // Store on the market. The seat has it already, for this turn. After the trade the row says
+  // used, and the line above has said so.
+  if (tradeCard(b) && hiredThisTurn(b, S.seat)) return GEO.lines.tradeHired;
   // AND "THE MERCHANT NAMES NO HIRE RESOURCE" IS NOT THE LAST WORD FOR A SEAT WITH A WAGON YARD,
   // which hires for nothing whatever the Merchant names. Unpressed, the line says where to
   // press; pressed, it is a hire at no fee and is said below with the others.
@@ -5941,7 +6097,7 @@ function carryAbilities(){
 function putThePriceDown(){
   var b = S.step.building ? buildingById(S.step.building) : null;
   if (!b || heldBy(b, S.seat) || hireableNow(b)) return;
-  S.step = {building: null, direction: null, amount: 0, payment: null};
+  S.step = {building: null, payment: null};
   report("price_put_down", {building: b.id});
   note(GEO.lines.pricePutDown.replace("%s", b.name || b.id));
 }
@@ -6007,6 +6163,9 @@ function playerBoardTop(){
 // stock it stood in for is then boxed to move it back. It used to be a press on the Bank's own
 // card with a count behind it, which nothing on screen showed.
 //
+// AND A TRADE IS THE FOURTH, asked after a fee because a card's fee is paid before its trade
+// and before the Bank because the card that opened it is the question in front of the player.
+//
 // ORDER IS THE PRECEDENCE AND THE FIRST ONE WINS, which is what the if/else said. Alms and a
 // hire are never open at once -- a turn pays alms or takes a hire. A hire's fee and the Bank
 // can be: a card open on an unpaid hire boxes the stocks for the fee, and they go back to the
@@ -6020,6 +6179,8 @@ var PAYMENTS = [
    press: function(ev){ almsClick(ev); }},
   {mark: "hirePay", wants: function(key){ return hirePayWants(key); },
    press: function(ev){ hirePayClick(ev); }},
+  {mark: "trade", wants: function(key){ return tradeWants(key); },
+   press: function(ev){ tradeClick(ev); }},
   {mark: "bank", wants: function(key){ return bankWants(key); },
    press: function(ev){ bankClick(ev); }}
 ];
@@ -6302,6 +6463,12 @@ function almsClick(ev){
 function bankClick(ev){
   ev.stopPropagation();
   bankPress(ev.currentTarget.dataset.bank);
+}
+
+// AND THE TRADE'S.
+function tradeClick(ev){
+  ev.stopPropagation();
+  tradePress(ev.currentTarget.dataset.trade);
 }
 
 // AND THE HIRE'S, WHICH READS THE QUESTION AGAIN RATHER THAN REMEMBERING WHICH CARD IT WAS. The
@@ -7047,10 +7214,6 @@ function drawBuildingCard(box, f){
   // the Bank's silver covers. Same corner, same plate: the questions never want it at once,
   // because each belongs to a resolution or to a card and a turn has one of each.
   drawAbilityPress(panel, f, b);
-  // AND THE COMMITTED STEPS THIS CARD OFFERS, which are a decision of their own and are sent on
-  // their own press. They stand in a row of their own rather than in the corner, because unlike
-  // every press above them there can be three questions open at once.
-  drawStepPresses(panel, f, b);
   // AND WHETHER ANY OF THE TWELVE WOULD BE CUT OFF AT THIS SIZE, asked here because this is
   // where the size is spent.
   measureWordFit();
@@ -8932,6 +9095,10 @@ function endsTurnsOfItsOwn(n){
 // true of sending somebody out. The two in the middle have something to finish: a sow to walk,
 // and an action or a Tithe to pick.
 function confirmable(){
+  // A TRADE BEING ASKED IS WHAT THE CONFIRM IS FOR WHILE IT IS ASKED, and for nothing else:
+  // the line says the trade and "Confirm", so a press that ended the turn instead would be the
+  // board doing something other than what it had just said. Lit once something is pressed.
+  if (tradeAsk()) return !!tradeToSend();
   // THE END OF A TURN IS ASKED BEFORE ANYTHING ELSE, because it is not a question about a
   // phase. A turn the engine has taken leaves `end_turn` as the only thing on offer, and
   // the board is still standing in whatever phase it was in when it sent the turn.
@@ -9167,6 +9334,7 @@ function endTurn(){
 // test at the call site.
 function confirmCue(){
   if (!confirmable()) return null;
+  if (tradeAsk()) return "select";
   if (LIVE_END) return "confirm";
   if (S.phase === GEO.sowPhase)
     return SETUP_SOW && setupSowMade() ? "confirm" : "select";
@@ -9179,6 +9347,9 @@ function confirmCue(){
 
 function advancePhase(){
   if (!confirmable()) return false;
+  // AND A TRADE PRESSED UP IS SENT, before anything about the phase is asked.
+  var trade = tradeToSend();
+  if (trade) return sendTheStep(trade);
   // AND THE END OF A TURN IS SENT BEFORE THE PHASES ARE CONSULTED. This was written below
   // them and never ran: the board is left in Sowing after a turn is sent, so the sow
   // branch answered the press and returned, and the press that should have ended the turn
@@ -12596,61 +12767,14 @@ function liveStepOffers(){
               // step at all: `building` above is null for these, which is what tells them apart.
               threshold: f.threshold === undefined ? null : f.threshold,
               take: f.take === undefined ? null : f.take,
-              moves: one.moves || null});
+              moves: one.moves || null,
+              // AND WHAT A CONVERSION HANDS OVER AND BRINGS IN, which its direction only names.
+              // See capture_step_trades: {gives, gets, bank}.
+              trade: one.trade || null});
   }
   return out;
 }
 
-// THE COMMITTED STEPS STILL ON OFFER UNDER WHAT HAS BEEN PRESSED.
-//
-// THE SAME SHAPE AS THE TURN'S FILTER AND A SEPARATE ONE, because the two lists are separate
-// decisions: a step is sent on its own and a turn is sent at the end. Four questions, each
-// narrowing where it has been answered and standing aside where it has not -- which is the rule
-// the whole of step 5 is written around, read a second time for a smaller list.
-function stepsStillOffered(){
-  var out = [], i, one;
-  for (i = 0; i < LIVE_STEPS.length; i++){
-    one = LIVE_STEPS[i];
-    if (!standsUnderTheBolt(one)) continue;
-    if (S.step.building && one.building !== S.step.building) continue;
-    if (S.step.direction && one.direction !== S.step.direction) continue;
-    // THE AMOUNT ACCUMULATES, like taxation's step II and an ordination's steps: it is pressed up
-    // from one and a step that takes more is still on offer until it is passed.
-    if (S.step.amount && one.amount !== S.step.amount) continue;
-    if (S.step.payment && one.payment !== S.step.payment) continue;
-    out.push(one);
-  }
-  return out;
-}
-
-// AND THE ONE STEP LEFT, or null while the board is still asking. The press that sends it reads
-// this, exactly as the turn's confirm reads liveTurnMade.
-function stepMade(){
-  var live = stepsStillOffered();
-  return live.length === 1 ? live[0] : null;
-}
-
-// WHAT A CARD STILL OFFERS, under everything pressed except the question being asked. Each of the
-// three is read this way for the reason the payment presses gave: measured under its own answer,
-// the list would collapse to the press already made and the board would forget the rest were ever
-// a choice.
-function stepValuesOf(q){
-  var out = [], seen = {}, i, one, which;
-  for (i = 0; i < LIVE_STEPS.length; i++){
-    one = LIVE_STEPS[i];
-    if (S.step.building && one.building !== S.step.building) continue;
-    if (q !== "direction" && S.step.direction && one.direction !== S.step.direction) continue;
-    if (q !== "amount" && S.step.amount && one.amount !== S.step.amount) continue;
-    if (q !== "payment" && S.step.payment && one.payment !== S.step.payment) continue;
-    which = one[q];
-    if (which === null || which === undefined || seen[which]) continue;
-    seen[which] = true;
-    out.push(which);
-  }
-  return out;
-}
-
-// AND WHETHER A CARD HAS A COMMITTED STEP TO OFFER AT ALL.
 //: THE SOURCE A STEP CARRIES WHEN THE BUILDING IS ALREADY THE SEAT'S, by the engine's spelling.
 var OWN_ACTIVE = "own_active";
 
@@ -12662,9 +12786,10 @@ var OWN_ACTIVE = "own_active";
 // greyed for it in every position there has ever been -- the hire travels on its own activation
 // step, which takes the building AND moves the Merchant as one decision.
 //
-// AND A STEP WITH QUESTIONS OF ITS OWN IS NOT ONE OF THESE. A Grain Store conversion and a
-// Pulpit's workforce move carry a direction and an amount, so they keep the row of buttons that
-// asks them; an activation carries neither, and a question with nothing to ask is a press.
+// AND A TRADE IS NOT ONE OF THESE. A conversion carries a direction and an amount, and is
+// answered on the player's own counters -- see tradeAsk. The HIRE of a building that trades is
+// one: it names a source and a price and nothing else, so it is taken in the corner like every
+// other hire, and the trade follows from a building then in hand.
 function takingStepsOn(id, mine){
   var out = [], i, one;
   for (i = 0; i < LIVE_STEPS.length; i++){
@@ -12712,31 +12837,6 @@ function takingPaysOf(id, mine){
     out.push(all[i].payment);
   }
   return out;
-}
-
-function stepsOn(id){
-  var i, n = 0;
-  for (i = 0; i < LIVE_STEPS.length; i++) if (LIVE_STEPS[i].building === id) n++;
-  return n;
-}
-
-// AND THE PRESSES THEMSELVES, which are one function because they answer one shape of question.
-function pressStep(q, value){
-  if (q === "building" && S.step.building !== value)
-    S.step = {building: value, direction: null, amount: 0, payment: null};
-  else if (q === "amount") S.step.amount = value;
-  else S.step[q] = value;
-  drawRoundPanel();
-  setStatus();
-  return true;
-}
-
-// AND HOW MUCH, WHICH IS PRESSED UP. The amounts a card offers run from one without a gap --
-// measured over played games -- so another press is another unit while some step still takes it.
-function stepWantsMore(){
-  var more = stepValuesOf("amount"), i;
-  for (i = 0; i < more.length; i++) if (more[i] > S.step.amount) return true;
-  return false;
 }
 
 // WHICH SOW A TURN BELONGS TO, as one string.
@@ -17536,6 +17636,31 @@ document.addEventListener("click", function(){
   setStatus();
 }, true);
 
+// AND A PRESS ANYWHERE ELSE PUTS A TRADE DOWN.
+//
+// A TRADE HAS NO MOMENT OF THE TURN TO PASS, unlike a fee: the building is in hand and may be
+// traded with before the sow, after it and after the action. So nothing would ever put the
+// question down, and it outranks the phase on the line and takes the Confirm -- a player who
+// opened one and then lifted their acolytes would sow under "press the one you want more of"
+// beside a dark Confirm. The trade's own controls keep it: the four stocks, the Confirm, and
+// the mark that opened it, which puts it down itself. Nothing is lost by it: the building is
+// still in hand and its mark opens the trade again.
+//
+// ON THE WAY DOWN, for the refusal's reason: whatever was pressed then answers on a board that
+// is asking nothing else.
+document.addEventListener("click", function(ev){
+  if (!S.trade.building) return;
+  var at = ev.target;
+  if (at && at.closest && at.closest(TRADE_KEEPS)) return;
+  S.trade = {building: null, gets: null, amount: 0};
+  render();
+  drawPlayerBoard();
+}, true);
+
+//: WHERE A PRESS BELONGS TO THE TRADE BEING ASKED: a stock on the player board, the Confirm,
+//: and the mark in the card's corner.
+var TRADE_KEEPS = "#mine .pm-r, #mark-commit, .binfo .hirepress";
+
 // LEAVING THIS GAME FOR ANOTHER. A plain navigation and not a fetch: the setup page is a page,
 // and asking the server to forget this game from here would be a second way to end one -- the
 // game ends when a new one is started, which is the only place that decision is taken.
@@ -17877,7 +18002,10 @@ function takeThePosition(got){
   //
   // AND THE STEP BEING ASSEMBLED GOES EVEN THEN, because it has been sent: the engine takes one
   // use of a building per turn, so the card that was just used is not on offer again.
-  S.step = {building: null, direction: null, amount: 0, payment: null};
+  S.step = {building: null, payment: null};
+  // AND A TRADE BEING ASKED GOES WITH IT, whatever was pressed: the stocks it was counted
+  // against are not the stocks the new position holds.
+  S.trade = {building: null, gets: null, amount: 0};
   // AND A RELOCATION BEING ANSWERED GOES WITH IT, for the same reason: the step was sent, so the
   // question it asked has been answered and the position that came back is the answer.
   MOVE = null;
@@ -18191,6 +18319,8 @@ function sendDecision(kind, decisionId){
         // AND A STEP THAT MOVED THE MERCHANT IS TOLD, after the draw for narrateRoundEnd's own
         // reason: the wagon is measured off rectangles draw() places.
         tellTheMerchantMoved();
+        // AND A HIRE THAT WAS THE FIRST HALF OF A TRADE GOES ON TO THE SECOND.
+        goOnToTheTrade();
         done();
       });
     });

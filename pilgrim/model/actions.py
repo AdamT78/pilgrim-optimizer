@@ -112,6 +112,11 @@ class BuildingConversionStep:
 
     ``hire_payment`` records the resource paid for a hired source. It is ``None`` only for an
     own-active source; a Cornucopia choice is resolved before the step is committed.
+
+    ``bank_replaced_resource`` names the goods a sale was owed in where the Bank's silver was
+    handed over in their place, and is ``None`` for every sale paid in the goods themselves.
+    The Brewery is the one sale it changes anything for: a wheat paid in one silver and sold for
+    two. It is the Bank's one transaction of the turn.
     """
 
     building_id: str
@@ -119,6 +124,7 @@ class BuildingConversionStep:
     direction: str
     amount: int
     hire_payment: str | None = None
+    bank_replaced_resource: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -627,6 +633,10 @@ def action_summary(action: GameAction, config: GameConfig) -> str:
         else:
             conversion = f"{action.direction} {action.amount}"
         summary = f"use building: {action.building_id} to {conversion}"
+        if action.bank_replaced_resource is not None:
+            summary += (
+                f" | bank pays the {action.bank_replaced_resource} in silver"
+            )
         if action.source != "own_active":
             summary += f" | hire building: {action.building_id} from {action.source}"
         return summary

@@ -69,6 +69,7 @@ from pilgrim.io.board import (
     capture_offers,
     oblate_in_progress,
     capture_step_moves,
+    capture_step_trades,
     capture_round_end,
     capture_seats,
     capture_sow,
@@ -388,6 +389,7 @@ class BoardServer(ThreadingHTTPServer):
         legal = session.legal()
         sheet = capture_offers(session.offered_actions(), session.config.board)
         moves = capture_step_moves(session.state, session.config, session.offered_steps())
+        trades = capture_step_trades(session.state, session.config, session.offered_steps())
         dressed = {one["id"]: one for one in sheet["offers"]}
         return {
             "token": session.transcript.token(),
@@ -413,9 +415,17 @@ class BoardServer(ThreadingHTTPServer):
             # and for the same reason: `selected_position` is the tile a player presses, and
             # which end of the move that is depends on the building. A board working it out from
             # the building's name would be keeping that rule in a second place.
+            #
+            # AND A CONVERSION CARRIES THE TRADE IT MAKES, for the same reason: `direction` is a
+            # name, and what it costs and pays is the building's rule.
             KIND_TURN_STEP: [
-                dict(one, moves=moves[one["decision_id"]])
-                if one["decision_id"] in moves else one
+                dict(
+                    one,
+                    **({"moves": moves[one["decision_id"]]}
+                       if one["decision_id"] in moves else {}),
+                    **({"trade": trades[one["decision_id"]]}
+                       if one["decision_id"] in trades else {}),
+                )
                 for one in legal[KIND_TURN_STEP]
             ],
             "questions": sheet["questions"],

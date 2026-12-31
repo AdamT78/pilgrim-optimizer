@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, replace
 from itertools import combinations_with_replacement
 
@@ -55,6 +55,7 @@ from pilgrim.rules.buildings import (
     NOT_HIRED_AT_ALL as _NOT_HIRED_AT_ALL,
     ROUTE_BUILDING_CLOISTERS as _ROUTE_BUILDING_CLOISTERS,
     ROUTE_BUILDING_KOGGE as _ROUTE_BUILDING_KOGGE,
+    TRADE_BUILDING_IDS as _TRADE_BUILDING_IDS,
     BuildingAbilitySource,
     BuildingHirePayment,
     BuildingHireTurnContext,
@@ -279,6 +280,7 @@ class _BuildingConversionOption:
     source: BuildingAbilitySource
     direction: str
     amount: int
+    bank_replaced_resource: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -289,6 +291,7 @@ class _ResolvedGrainStoreConversion:
     source: BuildingAbilitySource
     direction: str
     amount: int
+    bank_replaced_resource: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -429,7 +432,19 @@ _STONE_YARD_SELL_STONE = "sell_stone"
 _BUILDING_BREWERY = "brewery"
 _BREWERY_SELL_WHEAT_FOR_SILVER = "sell_wheat_for_silver"
 _BANK_REPLACED_RESOURCES: tuple[str, ...] = BANK_REPLACED_RESOURCES
+_BANK_PAYMENT_SUBSTITUTION = "payment_substitution"
 _RESOURCE_SILVER = "silver"
+_RESOURCE_WHEAT = "wheat"
+_RESOURCE_STONE = "stone"
+# WHAT EACH BUILDING SELLS, AND WHAT ONE OF IT FETCHES IN SILVER. The Bank may hand over silver
+# in the goods' place -- see `_sale_paid_in_the_banks_silver` -- and whether that is a trade at
+# all is read off the second number. Indulgences is not here: selling piety spends piety and
+# costs nothing, and the Bank pays what the game requires.
+_SALE_BY_BUILDING: dict[str, tuple[str, str, int]] = {
+    _BUILDING_GRAIN_STORE: (_GRAIN_STORE_SELL_WHEAT, _RESOURCE_WHEAT, 1),
+    _BUILDING_STONE_YARD: (_STONE_YARD_SELL_STONE, _RESOURCE_STONE, 1),
+    _BUILDING_BREWERY: (_BREWERY_SELL_WHEAT_FOR_SILVER, _RESOURCE_WHEAT, 2),
+}
 # The action id an enumeration-only hire event carries. A turn that is being enumerated has
 # no committed step to name, and the only reader is `_the_banks_transaction_is_spent`, which
 # asks what the turn has spent rather than which action spent it.
@@ -618,6 +633,11 @@ def turn_steps(
     paid when it is taken, which is how a player at a board does. A reader that enumerates whole
     turns has those hires already and is not offered them twice; a reader that plays press by
     press asks for them here. Both are accepted by `apply_turn_step` whoever asked.
+
+    AND THE HIRE OF A BUILDING THAT TRADES, FOR THE SAME READER AND THE SAME REASON. A conversion
+    from a hired source is one step that pays the fee and trades; asked for here, the hire is
+    offered on its own as well, and the trade then comes from a building in hand. See
+    `_legal_trade_building_hire_steps`.
     """
     if state.game_over or state.phase is not TurnPhase.SOW:
         return ()
@@ -644,6 +664,7 @@ def turn_steps(
             direction=option.direction,
             amount=option.amount,
             hire_payment=_building_source_hire_payment(option.source),
+            bank_replaced_resource=option.bank_replaced_resource,
         )
         for option in options
     )
@@ -657,6 +678,7 @@ def turn_steps(
     )
     pulpit_steps = _legal_pulpit_workforce_move_steps(state, config)
     modifier_hires = _legal_modifier_building_hire_steps(state, config)
+    trade_hires = _legal_trade_building_hire_steps(state, config) if hires_for_the_turn else ()
     hires_for_the_turn = (
         _legal_hire_for_the_turn_steps(state, config) if hires_for_the_turn else ()
     )
@@ -671,6 +693,7 @@ def turn_steps(
         *pulpit_steps,
         *modifier_hires,
         *hires_for_the_turn,
+        *trade_hires,
         *relocations,
     )
     used = state.turn_progress.used_buildings
@@ -837,16 +860,57 @@ def apply_turn_step(
                 config=config,
             )
         )
-    try:
-        next_state, conversion_delta = _apply_grain_store_conversion_to_state(
-            next_state,
-            player=player,
-            config=config,
-            conversion=conversion,
-        )
-    except ValueError as exc:
-        raise TransitionValidationError(str(exc)) from exc
     transition_action_id = turn_step_id(step)
+    if conversion.bank_replaced_resource is not None:
+        # THE GOODS ARE PAID IN THE BANK'S SILVER AND THE SALE IS STILL THE SALE. Asked of the
+        # position WITH THIS STEP'S OWN HIRE WRITTEN INTO IT, because a fee settled in the
+        # Bank's silver has spent the one transaction this would be -- and that hire is so far
+        # only in the list being built here. Asked of the state alone, one step paid its fee
+        # and its wheat out of one Bank; the offers never spelled that step and the audit that
+        # holds the two together found it accepted.
+        banked_state = _sale_paid_in_the_banks_silver(
+            replace(
+                next_state,
+                turn_progress=replace(next_state.turn_progress, events=tuple(events)),
+            ),
+            config,
+            building_id=conversion.building_id,
+            direction=conversion.direction,
+            amount=conversion.amount,
+            replaced_resource=conversion.bank_replaced_resource,
+        )
+        if banked_state is None:
+            raise TransitionValidationError(
+                f"The Bank cannot pay the {conversion.bank_replaced_resource} of this "
+                f"{conversion.building_id} sale in silver."
+            )
+        silver_before = next_state.player_state(player).resources.silver
+        conversion_delta = (
+            0,
+            banked_state.player_state(player).resources.silver - silver_before,
+            0,
+            0,
+        )
+        next_state = banked_state
+        events.append(
+            _bank_payment_bonus_event(
+                actor=player,
+                action_id=transition_action_id,
+                replaced_resource=conversion.bank_replaced_resource,
+                silver_amount=conversion.amount,
+                paid_for=conversion.building_id,
+            )
+        )
+    else:
+        try:
+            next_state, conversion_delta = _apply_grain_store_conversion_to_state(
+                next_state,
+                player=player,
+                config=config,
+                conversion=conversion,
+            )
+        except ValueError as exc:
+            raise TransitionValidationError(str(exc)) from exc
     events.append(
         _grain_store_conversion_bonus_event(
             actor=player,
@@ -894,6 +958,7 @@ def _apply_building_activation_step(
         _BUILDING_PULPIT,
         *_HIRED_MODIFIER_BUILDING_IDS,
         *_BUILDINGS_HIRED_FOR_THE_TURN,
+        *_TRADE_BUILDING_IDS,
     ):
         raise TransitionValidationError(
             f"Unsupported parameterless building activation: {step.building_id}."
@@ -928,7 +993,8 @@ def _apply_building_activation_step(
     ):
         raise TransitionValidationError(f"{step.building_id.title()} is unavailable in current state.")
     if (
-        step.building_id in (*_HIRED_MODIFIER_BUILDING_IDS, *_BUILDINGS_HIRED_FOR_THE_TURN)
+        step.building_id
+        in (*_HIRED_MODIFIER_BUILDING_IDS, *_BUILDINGS_HIRED_FOR_THE_TURN, *_TRADE_BUILDING_IDS)
         and not _is_hired_source(source)
     ):
         raise TransitionValidationError(
@@ -986,6 +1052,30 @@ def _apply_building_activation_step(
         raise TransitionValidationError(
             f"Own-active {step.building_id.title()} does not take a hire payment."
         )
+
+    if step.building_id in _TRADE_BUILDING_IDS:
+        # HIRED, AND NOT USED: the trade is still to be made, and `used_buildings` is where a
+        # conversion says it has been. So this hire writes only what else it spent -- the Wagon
+        # Yard, when that settled it -- and the building is in hand by the hire's own event;
+        # see `_hired_by_a_step_this_turn`.
+        hired = replace(
+            next_state,
+            turn_progress=replace(
+                next_state.turn_progress,
+                used_buildings=next_state.turn_progress.used_buildings
+                | (_buildings_spent_by_step(step) - {step.building_id}),
+                events=tuple(sorted(events, key=lambda event: event.action_id)),
+            ),
+        )
+        # AND A HIRE THAT LEAVES NOTHING TO TRADE IS NOT ONE THE ENGINE TAKES. A conversion from
+        # a hired source has only ever been offered where something could be converted once the
+        # fee was paid; the hire on its own keeps that, so paying for a Brewery with the last
+        # wheat is refused here as it was never offered there.
+        if not _TRADE_OPTIONS_BY_BUILDING[step.building_id](hired, config):
+            raise TransitionValidationError(
+                f"{step.building_id.title()} would have nothing to trade once its hire is paid."
+            )
+        return hired
 
     if step.building_id in (*_HIRED_MODIFIER_BUILDING_IDS, *_BUILDINGS_HIRED_FOR_THE_TURN):
         return replace(
@@ -1358,6 +1448,67 @@ def relocation_step_move(
     return gave[0], took[0]
 
 
+def conversion_step_trade(
+    state: GameState,
+    config: GameConfig,
+    step: BuildingConversionStep,
+) -> dict[str, object]:
+    """What a conversion hands over and what it brings in, with the Bank's part named.
+
+    APPLIED RATHER THAN RULED ON, for `relocation_step_move`'s reason. A step carries a direction
+    -- `buy_wheat`, `sell_stone`, `sell_wheat_for_silver` -- and what that name costs and pays
+    is the engine's rule, kept where the step is applied. A board that read the stocks off the
+    name would be keeping the Brewery's two-for-one in a second place. So the step is taken and
+    the trade is what its own record says moved.
+
+    THE HIRE'S FEE IS NOT PART OF IT. A conversion from a hired source pays the fee first and
+    records it on the hire; the delta read here is the conversion's own.
+
+    AND WHERE THE BANK'S SILVER STOOD IN FOR THE GOODS, the goods never moved and the delta alone
+    would read as silver appearing from nowhere. The Bank's event says what was handed over, so
+    the trade is silver given and the sale's whole price received, with `bank` naming the stock
+    the silver stood in for.
+    """
+    mine = turn_step_id(step)
+    events = [
+        event
+        for event in apply_turn_step(state, config, step).turn_progress.events
+        if event.action_id == mine
+    ]
+    moved = {
+        str(resource): int(amount)
+        for event in events
+        if event.event_type is EventType.RESOURCE_DELTA
+        for resource, amount in dict(event.details).items()
+        if int(amount)
+    }
+    banked = [
+        dict(event.details)
+        for event in events
+        if event.event_type is EventType.BUILDING_BONUS
+        and dict(event.details).get("action") == _BANK_PAYMENT_SUBSTITUTION
+    ]
+    if banked:
+        paid = int(banked[0]["silver_amount"])
+        gives = {_RESOURCE_SILVER: paid}
+        gets = {_RESOURCE_SILVER: moved.get(_RESOURCE_SILVER, 0) + paid}
+    else:
+        gives = {resource: -amount for resource, amount in moved.items() if amount < 0}
+        gets = {resource: amount for resource, amount in moved.items() if amount > 0}
+    if len(gives) != 1 or len(gets) != 1:
+        raise TransitionValidationError(
+            f"{mine} hands over {sorted(gives)} for {sorted(gets)}, "
+            "which is not a trade the board can draw."
+        )
+    ((given, given_amount),) = gives.items()
+    ((got, got_amount),) = gets.items()
+    return {
+        "gives": {"resource": given, "amount": given_amount},
+        "gets": {"resource": got, "amount": got_amount},
+        "bank": str(banked[0]["replaced_resource"]) if banked else None,
+    }
+
+
 def turn_step_id(step: TurnStep) -> str:
     if isinstance(step, AlmsThresholdStep):
         return f"turn_step:alms_threshold:{step.threshold}:{'take' if step.take else 'decline'}"
@@ -1371,9 +1522,14 @@ def turn_step_id(step: TurnStep) -> str:
             f":selected:{step.selected_position}{payment}"
         )
     payment = f":pay:{step.hire_payment}" if step.hire_payment is not None else ""
+    # AND A SALE THE BANK PAID FOR SAYS SO LAST, so every id written before the Bank could pay
+    # one is still the id of the step it named.
+    banked = (
+        f":bank:{step.bank_replaced_resource}" if step.bank_replaced_resource is not None else ""
+    )
     return (
         f"turn_step:building_conversion:{step.building_id}:from:{step.source}"
-        f":direction:{step.direction}:amount:{step.amount}{payment}"
+        f":direction:{step.direction}:amount:{step.amount}{payment}{banked}"
     )
 
 
@@ -5176,9 +5332,17 @@ def _hired_by_a_step_this_turn(
     these nine there while the turn is still open -- a full turn folds its route hires in only as
     it commits -- which is why the question stops at the resolution.
     """
+    if acting_player != state.active_player:
+        return False
+    if building_key in _TRADE_BUILDING_IDS:
+        # AND A BUILDING THAT TRADES IS IN HAND FROM ITS HIRE. `used_buildings` cannot be asked:
+        # for these four a name there means the trade has been made. The hire's own event says
+        # it was hired, on either side of the duty action -- a trade may be made after it as
+        # well as before. What ends it is the trade, and that is `used_buildings`' to say where
+        # a step is offered or taken; nothing here has to say it a second time.
+        return building_key in state.turn_progress.hired_buildings
     return (
         building_key in _BUILDINGS_HIRED_FOR_THE_TURN
-        and acting_player == state.active_player
         and not state.turn_progress.resolution_committed
         and building_key in state.turn_progress.used_buildings
     )
@@ -5530,7 +5694,7 @@ def _source_hired_with_the_banks_silver(source: BuildingAbilitySource) -> Buildi
 
 
 def _the_banks_transaction_is_spent(state: GameState) -> bool:
-    """Whether this turn has already spent the Bank's one substitution on a hire.
+    """Whether this turn has already spent the Bank's one substitution, on a hire or on a cost.
 
     DERIVED FROM THE TURN'S OWN EVENTS, not stored beside them. `used_buildings` cannot answer
     this: for every other modifier a name in that set means "paid for, and therefore mine for the
@@ -5542,10 +5706,23 @@ def _the_banks_transaction_is_spent(state: GameState) -> bool:
     with the enabler whenever the fee was paid in the Bank's silver. Reading it off the events is
     the same lesson `TurnProgress.hired_buildings` records: the stored field would have had to be
     maintained at every hire path, and the next one added would have been the one that forgot.
+
+    AND A COST IT PAID LEAVES ITS OWN EVENT, WHICH IS READ HERE TOO. A duty's cost or a sale's
+    goods settled in the Bank's silver is recorded as the Bank's payment, not on a hire. Only
+    the hire was asked about, so a turn could pay an Ordination's wheat in silver and then a
+    Guild's fee in silver after it -- two transactions out of one Bank, found on
+    31 December 2026 while the Brewery's sale was being added as a third thing it can pay.
     """
     return any(
-        event.event_type is EventType.BUILDING_HIRED
-        and dict(event.details).get("enabler_building") == _BUILDING_BANK
+        (
+            event.event_type is EventType.BUILDING_HIRED
+            and dict(event.details).get("enabler_building") == _BUILDING_BANK
+        )
+        or (
+            event.event_type is EventType.BUILDING_BONUS
+            and dict(event.details).get("building") == _BUILDING_BANK
+            and dict(event.details).get("action") == _BANK_PAYMENT_SUBSTITUTION
+        )
         for event in state.turn_progress.events
     )
 
@@ -5935,6 +6112,16 @@ def _legal_grain_store_conversion_options(
                 )
             )
 
+        options.extend(
+            _sales_paid_in_the_banks_silver(
+                state_after_hire,
+                config,
+                building_id=_BUILDING_GRAIN_STORE,
+                source=hire_source,
+                amounts=range(1, resources.silver + 1),
+            )
+        )
+
     return tuple(options)
 
 
@@ -6044,6 +6231,16 @@ def _legal_stone_yard_conversion_options(
                 )
             )
 
+        options.extend(
+            _sales_paid_in_the_banks_silver(
+                state_after_hire,
+                config,
+                building_id=_BUILDING_STONE_YARD,
+                source=hire_source,
+                amounts=range(1, resources.silver + 1),
+            )
+        )
+
     return tuple(options)
 
 
@@ -6059,27 +6256,171 @@ def _legal_brewery_conversion_options(
     for hire_source, state_after_hire in _hire_payment_states(state, config, source):
         player_state = state_after_hire.player_state(state.active_player)
         resources = player_state.resources
-        if resources.wheat < 1:
-            continue
+        if resources.wheat >= 1:
+            converted_state = state_after_hire.with_player_state(
+                state.active_player,
+                replace(
+                    player_state,
+                    resources=resources.add(wheat=-1, silver=2),
+                ),
+            )
+            options.append(
+                _BuildingConversionOption(
+                    state=converted_state,
+                    building_id=_BUILDING_BREWERY,
+                    source=hire_source,
+                    direction=_BREWERY_SELL_WHEAT_FOR_SILVER,
+                    amount=1,
+                )
+            )
 
-        converted_state = state_after_hire.with_player_state(
-            state.active_player,
-            replace(
-                player_state,
-                resources=resources.add(wheat=-1, silver=2),
-            ),
-        )
-        options.append(
-            _BuildingConversionOption(
-                state=converted_state,
+        # AND THE WHEAT MAY BE THE BANK'S SILVER, wheat in hand or not: one silver for the wheat
+        # and two back for the sale. A seat with no wheat at all can make it, which is the case
+        # the substitution is for.
+        options.extend(
+            _sales_paid_in_the_banks_silver(
+                state_after_hire,
+                config,
                 building_id=_BUILDING_BREWERY,
                 source=hire_source,
-                direction=_BREWERY_SELL_WHEAT_FOR_SILVER,
-                amount=1,
+                amounts=(1,),
             )
         )
 
     return tuple(options)
+
+
+def _sale_paid_in_the_banks_silver(
+    state: GameState,
+    config: GameConfig,
+    *,
+    building_id: str,
+    direction: str,
+    amount: int,
+    replaced_resource: str,
+) -> GameState | None:
+    """The position a sale leaves when the Bank's silver is handed over for the goods, or none.
+
+    THE CARD SAYS SILVER INSTEAD OF ANY SINGLE RESOURCE FOR ONE TRANSACTION, and a sale is a
+    transaction: the goods are what it takes, and the Bank's silver may be given in their place.
+    Agreed 23 December 2026, built 31 December 2026.
+
+    A SALE THAT COMES TO NOTHING IS NOT OFFERED, AND THAT IS THE WHOLE OF THE SORTING. Three of
+    the four buildings trade at one for one, so silver handed over for the goods comes straight
+    back as the silver the sale pays: the seat stands where it stood, with a building used and
+    the Bank spent for it. That is the turn that did not trade, spelled a second way, and a turn
+    spelled twice is refused -- the rule that already refuses a Give Alms paid this way. The
+    Brewery pays two for one, so its sale is a silver gained and is offered. Nothing here names
+    it: the rate is asked, and a rate changed later opens or closes its own building.
+
+    ONE TRANSACTION A TURN, asked of the position the sale is made from. A fee already paid in
+    the Bank's silver has spent it; so has a duty's cost.
+    """
+    sale = _SALE_BY_BUILDING.get(building_id)
+    if sale is None or (direction, replaced_resource) != sale[:2]:
+        return None
+    silver_gained = sale[2] * amount
+    if silver_gained == amount:
+        return None
+    if _bank_source_available_this_turn(state, config) is None:
+        return None
+    player = state.active_player
+    player_state = state.player_state(player)
+    if player_state.resources.silver < amount:
+        return None
+    return state.with_player_state(
+        player,
+        replace(
+            player_state,
+            resources=player_state.resources.add(silver=silver_gained - amount),
+        ),
+    )
+
+
+def _sales_paid_in_the_banks_silver(
+    state_after_hire: GameState,
+    config: GameConfig,
+    *,
+    building_id: str,
+    source: BuildingAbilitySource,
+    amounts: Iterable[int],
+) -> tuple[_BuildingConversionOption, ...]:
+    """Each amount of a building's sale the Bank's silver could pay the goods of, as an option."""
+    direction, replaced_resource, _silver_each = _SALE_BY_BUILDING[building_id]
+    options: list[_BuildingConversionOption] = []
+    for amount in amounts:
+        banked_state = _sale_paid_in_the_banks_silver(
+            state_after_hire,
+            config,
+            building_id=building_id,
+            direction=direction,
+            amount=amount,
+            replaced_resource=replaced_resource,
+        )
+        if banked_state is None:
+            continue
+        options.append(
+            _BuildingConversionOption(
+                state=banked_state,
+                building_id=building_id,
+                source=source,
+                direction=direction,
+                amount=amount,
+                bank_replaced_resource=replaced_resource,
+            )
+        )
+    return tuple(options)
+
+
+# EACH TRADING BUILDING'S OWN OPTIONS, BY NAME, for the two places that ask "could this building
+# trade from here": the hire that must leave something to trade, and the step that takes it.
+_TRADE_OPTIONS_BY_BUILDING: dict[
+    str, Callable[[GameState, GameConfig], tuple[_BuildingConversionOption, ...]]
+] = {
+    _BUILDING_GRAIN_STORE: _legal_grain_store_conversion_options,
+    _BUILDING_INDULGENCES: _legal_indulgences_conversion_options,
+    _BUILDING_STONE_YARD: _legal_stone_yard_conversion_options,
+    _BUILDING_BREWERY: _legal_brewery_conversion_options,
+}
+
+
+def _legal_trade_building_hire_steps(
+    state: GameState,
+    config: GameConfig,
+) -> tuple[BuildingActivationStep, ...]:
+    """The hire of a building that trades, as a step of its own, paid when it is taken.
+
+    ONE STEP FOR EACH WAY OF SETTLING THE FEE THAT LEAVES SOMETHING TO TRADE. The ways come from
+    `_hire_payment_states`, as every hire's do; which of them leave a trade is asked by taking
+    the hire and looking, through the same function that applies it, so the offer and the
+    refusal cannot come apart.
+
+    BEFORE THE DUTY ACTION OR AFTER IT, unlike the hires that boost one: a trade is worth making
+    at either end of a turn, and a conversion has always been offered at both.
+
+    AND ONLY A HIRE. A seat that holds the building, or has hired it this turn, has nothing to
+    take and nothing to pay.
+    """
+    steps: list[BuildingActivationStep] = []
+    for building_id in sorted(_TRADE_BUILDING_IDS):
+        source = _activatable_building_source(state, config, building_key=building_id)
+        if source is None:
+            continue
+        # A BUILDING IN HAND COMES THROUGH HERE TOO AND IS TURNED AWAY BELOW, with every other
+        # step that is not a hire: asked of the function that applies one, which refuses an
+        # activation from a source that is not hired.
+        for hire_source, _state_after_hire in _hire_payment_states(state, config, source):
+            step = BuildingActivationStep(
+                building_id=building_id,
+                source=_hired_building_source_label(hire_source),
+                hire_payment=_building_source_hire_payment(hire_source),
+            )
+            try:
+                _apply_building_activation_step(state, config, step)
+            except TransitionValidationError:
+                continue
+            steps.append(step)
+    return tuple(steps)
 
 
 def _legal_hire_payment_options(
@@ -7380,6 +7721,7 @@ def _resolved_conversion_for_step(
         source=source,
         direction=step.direction,
         amount=step.amount,
+        bank_replaced_resource=step.bank_replaced_resource,
     )
 
 
@@ -8278,16 +8620,25 @@ def _bank_payment_bonus_event(
     action_id: str,
     replaced_resource: str,
     silver_amount: int,
+    paid_for: str | None = None,
 ) -> GameEvent:
+    """The Bank's silver handed over in a resource's place, for a duty's cost or a sale's goods.
+
+    `paid_for` NAMES THE BUILDING WHOSE SALE IT PAID and is absent for a duty's own cost, which
+    is how every such event was written before a sale could be paid this way. A reader working
+    out what a duty cost -- `pilgrim/io/board/duty.py` -- must not count a Brewery's wheat among
+    it, and the turn's events hold both.
+    """
     return GameEvent(
         event_type=EventType.BUILDING_BONUS,
         actor=actor,
         action_id=action_id,
         details=make_event_details(
             building=_BUILDING_BANK,
-            action="payment_substitution",
+            action=_BANK_PAYMENT_SUBSTITUTION,
             replaced_resource=replaced_resource,
             silver_amount=silver_amount,
+            **({"paid_for": paid_for} if paid_for is not None else {}),
         ),
     )
 

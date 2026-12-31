@@ -786,28 +786,25 @@ def test_the_four_buildings_close_the_last_of_the_ambiguity() -> None:
     )
 
 
-def test_every_committed_step_the_engine_offers_has_a_word_on_the_board() -> None:
-    """Falsified by a direction the engine offers and the board can only print in engine spelling.
+def test_every_conversion_the_engine_offers_says_what_it_trades() -> None:
+    """Falsified by a conversion the board is offered and cannot say on its line.
 
-    THE LAB LANE CANNOT SEE THIS HALF. It holds that the page reads the direction words through
-    one key, because the direction is the engine's and the page must not spell seven of them; what
-    it cannot do is ask the engine which directions there are. This does, by playing games until
-    the committed steps have been seen, and holds every one of them against the published words.
+    THIS HELD THAT EVERY DIRECTION HAD A WORD, while the board said a conversion by its
+    direction: `buy wheat`, on a button. The words went with the row of buttons. A trade is
+    said now by what it hands over and what it brings in -- "1 wheat for 2 silver" -- and those
+    are the engine's to say, a step at a time; see `conversion_step_trade`.
 
-    Falsify: add a conversion direction to the engine and no line for it, which would print
-    `sell_wheat_for_silver` to a player.
+    SO WHAT IS HELD IS THAT IT CAN SAY THEM, for every conversion a played game offers: one
+    stock handed over and one brought in. A conversion that moved two stocks, or none, is one
+    the board would have no sentence for, and that is refused where the trade is read rather
+    than drawn wrong.
+
+    Falsify: add a conversion that takes two resources, which the line cannot say.
     """
-    import ast
     import random
 
+    from pilgrim.io.board import capture_step_trades
     from pilgrim.io.transcript import Session
-
-    said = ast.literal_eval(
-        re.search(r"^LINES = (\{.*?^\})", (ROOT / "ui" / "board_v2" / "action_board"
-                                           / "geometry.py").read_text(encoding="utf-8"),
-                  re.S | re.M).group(1)
-    )
-    words = {key[len("step_"):] for key in said if key.startswith("step_")}
 
     seen: set = set()
     for seed in (1, 2, 3, 7, 11):
@@ -815,9 +812,16 @@ def test_every_committed_step_the_engine_offers_has_a_word_on_the_board() -> Non
         rng = random.Random(seed)
         for _ in range(140):
             legal = session.legal()
+            trades = capture_step_trades(session.state, session.config,
+                                         session.offered_steps())
             for one in legal["turn_step"]:
-                if "direction" in one["fields"]:
-                    seen.add(one["fields"]["direction"])
+                if "direction" not in one["fields"]:
+                    assert one["decision_id"] not in trades, one["decision_id"]
+                    continue
+                trade = trades[one["decision_id"]]
+                assert trade["gives"]["amount"] > 0 and trade["gets"]["amount"] > 0, trade
+                seen.add((one["fields"]["direction"], trade["gives"]["resource"],
+                          trade["gets"]["resource"]))
             choices = [("action", one["decision_id"]) for one in legal["action"]]
             choices += [("turn_step", one["decision_id"]) for one in legal["turn_step"]]
             if not choices:
@@ -825,11 +829,14 @@ def test_every_committed_step_the_engine_offers_has_a_word_on_the_board() -> Non
             kind, which = rng.choice(choices)
             session.decide(kind, which)
 
-    assert seen, "no committed step with a direction was offered in five seeded games"
-    assert seen <= words, (
-        "the engine offers %s and the board has no word for it, so the row would print the "
-        "engine's own spelling" % sorted(seen - words)
-    )
+    assert seen, "no conversion was offered in five seeded games"
+    assert {direction for direction, _gives, _gets in seen} == {
+        direction for direction, _gives, _gets in seen
+        if direction.split("_")[0] in ("buy", "sell")}, sorted(seen)
+    for direction, gives, gets in sorted(seen):
+        assert "silver" in (gives, gets), (
+            "%s hands over %s for %s, and no trade on this board is made without silver"
+            % (direction, gives, gets))
 
 
 def test_a_building_a_turn_names_is_one_it_pays_for_or_one_that_was_freed() -> None:

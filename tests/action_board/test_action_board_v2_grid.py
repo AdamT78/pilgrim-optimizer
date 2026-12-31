@@ -1098,6 +1098,40 @@ def _walk_at(nodes: dict) -> str:
     return "SOW = {nodes: %s}; forgetIdsUnder();" % _json.dumps(nodes)
 
 
+def _trade_quiet() -> str:
+    """No trade is being asked, for a harness whose subject is something else.
+
+    THE LINE, THE CONFIRM AND THE COUNTERS ALL ASK WHETHER A TRADE IS OPEN, first, because an
+    open trade outranks what each of them would otherwise say. A harness about the phase's own
+    line or the turn's own confirm is about a board where none is: the card's corner was never
+    pressed. Said where it is not lifted -- a harness that lifts the real functions declares
+    them, and a declaration is seen before any of these lines runs.
+
+    ITS OWN GUARDS DRIVE THE REAL ONES: `test_a_trade_is_pressed_up_on_the_counters_and_sent_by
+    _the_confirm` and the two beside it.
+    """
+    return "\n".join([
+        "if (typeof tradeAsk === 'undefined') var tradeAsk = function(){ return null; };",
+        "if (typeof tradeToSend === 'undefined') var tradeToSend = function(){ return null; };",
+        "if (typeof tradeLine === 'undefined') var tradeLine = function(){ return null; };",
+        "if (typeof tradeWants === 'undefined') var tradeWants = function(){ return false; };",
+        "if (typeof tradeClick === 'undefined') var tradeClick = function(){};",
+    ])
+
+
+def _the_cards_that_trade(tmpl) -> str:
+    """Which cards trade, for a harness about cards that do not.
+
+    THE QUESTION IS LIFTED AND THE LIST IT READS IS LEFT EMPTY where the harness has brought
+    none, so every card in it is one that does not trade -- which is the board these harnesses
+    were written about. The corner, a card's terms and a taking each ask it now.
+    """
+    return "\n".join([
+        "if (typeof GEO === 'undefined') var GEO = {};",
+        _function(tmpl, "tradeCard"),
+    ])
+
+
 def _alloc_quiet(tmpl) -> str:
     """Allocation's own state and functions, for a harness whose subject is something else.
 
@@ -4336,11 +4370,13 @@ def test_a_takings_price_is_asked_on_the_counters_and_answering_it_sends_the_ste
         _function(tmpl, "takingStepsOn"), _the_bolts_rule_quiet(tmpl),
         _function(tmpl, "takingStepsLeft"),
         _function(tmpl, "takingPaysOf"),
+        "var TRADE_NEXT = null;",
         _function(tmpl, "sendTheStep"),
         # A CARD'S OWN RELOCATION IS A STATE THE BOARD CAN BE IN, and the functions below
         # ask whether it is. Lifted from the page so the harness cannot drift from its value.
         "var MOVE = %s;" % _decl(tmpl, "MOVE"),
         _function(tmpl, "movingSteps"),
+        _the_cards_that_trade(tmpl),
         _function(tmpl, "takeStepOf"),
         # AND THE HIRE BEING PRICED CAN STILL BE MADE, which the question now asks.
         "if (typeof heldBy === 'undefined') var heldBy = function(){ return false; };",
@@ -4477,11 +4513,13 @@ def test_the_step_the_mark_sends_is_the_one_that_belongs_to_the_presser(tmpl):
         _function(tmpl, "takingStepsOn"), _the_bolts_rule_quiet(tmpl),
         _function(tmpl, "takingStepsLeft"),
         _function(tmpl, "takingPaysOf"),
+        "var TRADE_NEXT = null;",
         _function(tmpl, "sendTheStep"),
         # A CARD'S OWN RELOCATION IS A STATE THE BOARD CAN BE IN, and the functions below
         # ask whether it is. Lifted from the page so the harness cannot drift from its value.
         "var MOVE = %s;" % _decl(tmpl, "MOVE"),
         _function(tmpl, "movingSteps"),
+        _the_cards_that_trade(tmpl),
         _function(tmpl, "takeStepOf"),
         "function go(steps, mine, paid){ SENT = []; LIVE_STEPS = steps;"
         "  S.step = {building: paid ? 'guild' : null, direction: null, amount: 0,"
@@ -4599,6 +4637,7 @@ def test_a_building_whose_hire_is_a_step_is_taken_on_the_mark(tmpl):
         # so a harness that lifts it has to say whether one is. These are not about that.
         'function openNameAsk(){ return null; }',
         _function(tmpl, "hiredOutsideATurn"),
+        _the_cards_that_trade(tmpl),
         _function(tmpl, "drawHirePress"),
         "function draw(mine, steps, traded){ MINE = mine; LIVE_STEPS = steps; TOOK = []; SENT = [];"
         "  BUILDINGS.singleAct = traded ? [] : ['guild'];"
@@ -4720,6 +4759,7 @@ def _the_wheel_as_a_ring(tmpl):
         _function(tmpl, "takingStepsOn"), _the_bolts_rule_quiet(tmpl),
         _function(tmpl, "takingStepsLeft"),
         _function(tmpl, "takingPaysOf"),
+        "var TRADE_NEXT = null;",
         _function(tmpl, "sendTheStep"),
         _function(tmpl, "movingSteps"),
         # THE ABBEY IS ONE OF THE PLACES THIS QUESTION MAY BE ANSWERED WITH, and the only
@@ -4732,6 +4772,7 @@ def _the_wheel_as_a_ring(tmpl):
         _function(tmpl, "openTheMove"),
         _function(tmpl, "moveClick"),
         _function(tmpl, "closeTheMove"),
+        _the_cards_that_trade(tmpl),
         _function(tmpl, "takeStepOf"),
         _function(tmpl, "handShowing"),
         "function state(){ return {open: MOVE && MOVE.building, from: MOVE && MOVE.from,"
@@ -5320,6 +5361,8 @@ def test_the_line_asks_the_cards_question_and_the_wheel_hands_it_the_press(tmpl)
         # AND NO FEE IS BEING ASKED ON THE COUNTERS, which the line reads next and says before
         # anything else. Its own guard drives the real one over a Bank and the wildcard.
         "function hirePayLine(){ return null; }",
+        # NOR A TRADE, which it reads straight after.
+        _trade_quiet(),
         _function(tmpl, "phaseLine"),
         "function lineFor(out, places){ PLACES = places || [];"
         "  MOVE = {building: 'inquisition', by: {}, from: 0, out: out};"
@@ -5355,74 +5398,46 @@ def test_the_line_asks_the_cards_question_and_the_wheel_hands_it_the_press(tmpl)
         "the setup sow answers before the card's question:\n%s" % wheel)
 
 
-def test_the_row_of_step_buttons_stands_down_for_a_building_that_is_simply_taken(tmpl):
-    """"Use this building now" was the one way to reach the Guild, and it is gone.
+def test_the_row_of_step_buttons_is_gone_and_the_corner_is_where_a_card_is_used(tmpl, geo):
+    """ "Use this building now" was a row of buttons on four cards, and it is gone.
 
-    THE ROW ANSWERS A STEP'S OWN QUESTIONS -- which way, how much, paid with what -- and a taking
-    asks none of them: it names a source and a price and nothing else. So the row has nothing to
-    put in it but a button that says "this card", which is the card the press is already on, and
-    the mark in the corner now sends the step instead.
+    IT WAS THE LAST PAYMENT NOT ANSWERED ON THE PLAYER'S OWN STOCKS, AND THE LAST HIRE NOT PAID
+    AT THE PRESS. The Grain Store, the Stone Yard, Indulgences and the Brewery each had a row on
+    the card -- the card's name, a word for each direction, an amount pressed up, the fee's
+    resource and "Commit" -- and the fee travelled inside the trade. Ruled 30 December 2026:
+    the corner takes the card, as it takes every other, and the counters answer the trade.
 
-    SO WHERE EVERY STEP ON A CARD IS A TAKING, THE ROW DOES NOT APPEAR. Not greyed and not empty:
-    absent, because a row of one button that repeats the card it sits on is the thing the player
-    was asked to remove.
+    IT STOOD DOWN FOR A TAKING ALREADY, which is what this guard used to hold: a Guild's hire
+    names a source and a price and nothing else, so the row had nothing to put in it. Now no
+    step draws one, and the guard holds that it stays gone -- the function, its buttons, its
+    styling and its wording, because a row that came back for one card would be the second
+    way to use a building this board has just stopped having.
 
-    AND IT STANDS DOWN FOR THE HOLDER'S TAKING TOO. The step that is the holder's own effect
-    carries the same two fields and reaches the board the same way, through the bolt; a row that
-    checked only the strangers' side would draw itself again on a card already yours.
-
-    AND A STEP THAT ASKS SOMETHING KEEPS ITS ROW, which is the whole reason the row exists.
-
-    Falsify: draw the row for a taking; check only one side of it; drop the row from a step that
-    carries a direction or an amount.
+    Falsify: draw the row again; keep its words in geometry; send a conversion from anywhere
+    but the trade.
     """
-    pre = "\n".join([
-        "var GEO = {lines: {stepUse: 'Use this building now', stepAmount: 'amount: %s',"
-        "                   stepSend: 'Commit'}};",
-        "var ROWS = [], FACES = [];",
-        "var S = {step: {building: null, direction: null, amount: 0, payment: null}};",
-        "var LIVE_STEPS = [];",
-        "var OWN_ACTIVE = %s;" % _decl(tmpl, "OWN_ACTIVE"),
-        "function el(tag, cls, css, parent){ ROWS.push(cls); return {tag: tag, cls: cls}; }",
-        "function stepButton(row, words){ FACES.push(words); }",
-        "function stepWord(w){ return w; }",
-        "function stepWantsMore(){ return false; }",
-        "function stepMade(){ return null; }",
-        "function stepValuesOf(){ return []; }",
-        "function pressStep(){}",
-        _function(tmpl, "stepsOn"),
-        _function(tmpl, "takingStepsOn"), _the_bolts_rule_quiet(tmpl),
-        _function(tmpl, "drawStepPresses"),
-        "function draw(steps){ ROWS = []; FACES = []; LIVE_STEPS = steps;"
-        "  S.step = {building: null, direction: null, amount: 0, payment: null};"
-        "  drawStepPresses({}, {}, {id: 'guild'});"
-        "  return {rows: ROWS.slice(), faces: FACES.slice()}; }",
-    ])
-    market = ("[{building: 'guild', source: 'market', direction: null, amount: null,"
-              " payment: 'wheat'}]")
-    own = ("[{building: 'guild', source: 'own_active', direction: null, amount: null,"
-           " payment: null}]")
-    asking = ("[{building: 'guild', source: 'market', direction: 'buy_wheat', amount: 1,"
-              " payment: 'wheat'}]")
-    got = _node(pre, "({ taking: draw(%s), holdersTaking: draw(%s),"
-                     "   asksItsOwn: draw(%s), none: draw([]) })"
-                     % (market, own, asking))
-
-    # ---- A TAKING DRAWS NO ROW AT ALL, on either side of the card.
-    assert got["taking"]["rows"] == [] and got["taking"]["faces"] == [], (
-        "a step that only names a source and a price still drew the row: %s" % (got["taking"],))
-    assert got["holdersTaking"]["rows"] == [] and got["holdersTaking"]["faces"] == [], (
-        "the holder's own taking still drew the row: %s" % (got["holdersTaking"],))
-    # ---- AND A STEP WITH QUESTIONS OF ITS OWN STILL HAS ITS ROW AND ITS FIRST BUTTON.
-    assert "bisteps" in got["asksItsOwn"]["rows"], (
-        "a step carrying a direction and an amount lost the row that asks them: %s"
-        % (got["asksItsOwn"],))
-    assert got["asksItsOwn"]["faces"] == ["Use this building now"], (
-        "the row for a step with its own questions does not start by naming the card: %s"
-        % (got["asksItsOwn"],))
-    # ---- AND A CARD WITH NO STEP ON IT HAS NEVER DRAWN ONE.
-    assert got["none"]["rows"] == [], (
-        "a card with no step on offer drew the row: %s" % (got["none"],))
+    for gone in ("drawStepPresses", "stepButton", "stepWord", "pressStep", "stepValuesOf",
+                 "stepMade", "stepWantsMore", "stepsStillOffered", "stepsOn", "bisteps",
+                 "bistep"):
+        assert gone not in tmpl, (
+            "`%s` is back in the page: the row of step buttons was removed whole" % gone)
+    lines = geo.as_dict()["lines"]
+    for gone in ("stepUse", "stepAmount", "stepSend"):
+        assert gone not in lines, "the row's wording is still published: %s" % gone
+    # AND THE STATE IT PRESSED INTO IS TWO FIELDS, NOT FOUR. A taking is a card and what pays
+    # for it; the direction and the amount are the trade's, and are kept apart.
+    state = _code(tmpl[tmpl.index("var S = {"):tmpl.index("var S = {") + 60000])
+    assert "step: {building: null, payment: null}," in state, (
+        "the taking being asked still carries a direction and an amount")
+    assert "trade: {building: null, gets: null, amount: 0}," in state, (
+        "the trade being asked has no state of its own")
+    assert "direction: null, amount: 0" not in tmpl
+    # AND A STEP IS SENT FROM FIVE PLACES, THREE OF THEM THE TRADE'S: a taking and a
+    # relocation's answer, as before; then a trade that asks nothing, the press that picks
+    # between two ways to pay one, and the Confirm that sends one pressed up.
+    sent = re.findall(r"(?<!function )sendTheStep\(([^)]*)\)", _code(tmpl))
+    assert sorted(sent) == ["left[0]", "q.steps[i]", "step", "steps[0]", "trade"], (
+        "a committed step is sent from somewhere this guard does not know about: %s" % sent)
 
 
 def test_the_hire_press_keeps_its_slot_and_goes_grey(tmpl, gen):
@@ -5478,6 +5493,7 @@ def test_the_hire_press_keeps_its_slot_and_goes_grey(tmpl, gen):
         # these is the Bank.
         "function paidOnCounters(){ return false; }",
         _function(tmpl, "hiredOutsideATurn"),
+        _the_cards_that_trade(tmpl),
         _function(tmpl, "drawHirePress"),
         "function draw(id, can, steps){ CAN = can; STEPS = steps; TOOK = [];"
         "  var frame = {kids: [], appendChild: function(k){ frame.kids.push(k); return k; }};"
@@ -5854,6 +5870,8 @@ def test_the_line_carries_the_question_when_no_chip_is_lit(tmpl, gen):
         # AND NO FEE IS BEING ASKED ON THE COUNTERS, which the line reads next and says before
         # anything else. Its own guard drives the real one over a Bank and the wildcard.
         "function hirePayLine(){ return null; }",
+        # NOR A TRADE, which it reads straight after.
+        _trade_quiet(),
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
     ])
@@ -5950,6 +5968,8 @@ def test_the_line_is_quiet_while_the_setup_panel_is_asking(tmpl, gen):
         # AND NO FEE IS BEING ASKED ON THE COUNTERS, which the line reads next and says before
         # anything else. Its own guard drives the real one over a Bank and the wildcard.
         "function hirePayLine(){ return null; }",
+        # NOR A TRADE, which it reads straight after.
+        _trade_quiet(),
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
         # THE SECOND THING THE LINE GOES QUIET FOR. It is a global and a function on the page, so
@@ -6318,6 +6338,7 @@ def test_a_made_setup_sow_asks_for_the_press_and_the_press_sends_it(tmpl, gen):
         _function(tmpl, "offerLine"),
         "function moveAsk(){ return 'a card is asking'; }",
         "var SETUP_SOW = null;",
+        _trade_quiet(),
         _function(tmpl, "confirmable"),
         _still_to_choose_quiet(tmpl),
         # A CARD'S OWN RELOCATION IS A STATE THE BOARD CAN BE IN, and the functions below
@@ -6333,6 +6354,8 @@ def test_a_made_setup_sow_asks_for_the_press_and_the_press_sends_it(tmpl, gen):
         # AND NO FEE IS BEING ASKED ON THE COUNTERS, which the line reads next and says before
         # anything else. Its own guard drives the real one over a Bank and the wildcard.
         "function hirePayLine(){ return null; }",
+        # NOR A TRADE, which it reads straight after.
+        _trade_quiet(),
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
         _function(tmpl, "advancePhase"),
@@ -7007,6 +7030,7 @@ def test_the_press_sends_the_turn_and_then_ends_it(tmpl, gen):
         # whether one turn is left -- see taxStillAsking.
         "var ASKING = false;",
         "function taxStillAsking(){ return ASKING; }",
+        _trade_quiet(),
         _function(tmpl, "confirmable"),
         _still_to_choose_quiet(tmpl),
         # A CARD'S OWN RELOCATION IS A STATE THE BOARD CAN BE IN, and the functions below
@@ -7022,6 +7046,8 @@ def test_the_press_sends_the_turn_and_then_ends_it(tmpl, gen):
         # AND NO FEE IS BEING ASKED ON THE COUNTERS, which the line reads next and says before
         # anything else. Its own guard drives the real one over a Bank and the wildcard.
         "function hirePayLine(){ return null; }",
+        # NOR A TRADE, which it reads straight after.
+        _trade_quiet(),
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
         _function(tmpl, "advancePhase"),
@@ -9122,6 +9148,8 @@ def test_the_status_line_says_what_to_do_and_the_pointer_cannot_move_it(tmpl):
         # AND NO FEE IS BEING ASKED ON THE COUNTERS, which the line reads next and says before
         # anything else. Its own guard drives the real one over a Bank and the wildcard.
         "function hirePayLine(){ return null; }",
+        # NOR A TRADE, which it reads straight after.
+        _trade_quiet(),
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
         "var ROUND_END = null;",
@@ -9561,17 +9589,14 @@ def test_the_refusal_wording_is_published_by_geometry(tmpl, geo):
     named = set(re.findall(r"^  [a-z_]+: \"([A-Za-z]+)\",?$",
                            tmpl[tmpl.index("var BETWEEN_LINE = {"):
                                 tmpl.index("var BETWEEN_LINE = {") + 400], re.M))
-    # AND A THIRD WAY, WHICH IS A FAMILY READ THROUGH ONE KEY. The committed steps' direction words
-    # are `step_buy_wheat` and its six siblings, read by `stepWord` as `"step_" + direction` --
-    # the direction being the engine's own, so the page must not spell seven of them. The prefix
-    # is pinned here instead, and a separate guard in the engine lane holds that every direction
-    # the engine can offer has a word published, which is the half this lane cannot see.
-    assert 'GEO.lines["step_" + direction]' in page, (
-        "nothing reads the committed steps' direction words through their one key, so the family "
-        "below is exempted from a rule it is no longer keeping")
+    # THERE WAS A THIRD WAY, AND IT WENT WITH THE ROW OF BUTTONS IT SERVED. A conversion's
+    # directions had a word each -- `step_buy_wheat` and six siblings -- read through one key
+    # as `"step_" + direction`, and were exempted here. A trade is said now by what the engine
+    # says it hands over and brings in, so there is no word to publish and nothing exempt.
+    assert not [key for key in lines if key.startswith("step")], (
+        "a committed step's own wording is back in the table: %s"
+        % sorted(key for key in lines if key.startswith("step")))
     for key in sorted(lines):
-        if key.startswith("step_"):
-            continue
         assert "GEO.lines.%s" % key in page or key in named, (
             "geometry publishes `%s` (%r) and the page never reads it, by name or through "
             "BETWEEN_LINE" % (key, lines[key]))
@@ -12214,6 +12239,7 @@ def test_the_frames_line_says_only_what_the_names_colour_cannot(tmpl):
         # AND WHETHER THE CARD IS PAID WITH ON THE COUNTERS, lifted: a row below is the Bank.
         _function(tmpl, "paidOnCounters"),
         _the_fee(tmpl),
+        _the_cards_that_trade(tmpl),
         _function(tmpl, "buildingTerms"),
         "function b(o){ o.liveRound = o.liveRound === undefined ? 1 : o.liveRound;",
         "               o.donated = !!o.donated; return o; }",
@@ -16778,6 +16804,7 @@ def test_the_terms_line_never_offers_what_the_engine_refuses(tmpl):
         # the seat holds. Not the Bank, in any row here.
         "function paidOnCounters(){ return false; }",
         _the_fee(tmpl),
+        _the_cards_that_trade(tmpl),
         _function(tmpl, "buildingTerms"),
         "function row(o){ return {donated: !!o.donated, liveRound: o.liveRound || 4,"
         "   reason: o.reason === undefined ? null : o.reason,"
@@ -17337,8 +17364,13 @@ def test_the_hire_press_stands_on_a_duty_plate_and_adds_nothing(tmpl, geo):
     # hired the card as it went, and the press there only told the board which turns to keep:
     # the fee was taken at the confirm. A hire is paid when it is pressed -- ruled 28 December
     # 2026 -- so every hire is a committed step and the mark is lit by one.
-    assert "var can = bolt ? !!taking.length : (hireableNow(b) && !!taking.length);" in drawn, (
-        "the press is not lit by a step that takes the card:\n%s" % drawn)
+    #
+    # AND A CARD THAT TRADES IS LIT BY A TRADE, for whoever has it in hand: a conversion is not
+    # a taking -- it carries a direction and an amount -- and is counted by tradeStepsOn.
+    assert ("var can = bolt ? (trades ? !!tradeStepsOn(b.id).length : !!taking.length) "
+            ": (hireableNow(b) && !!taking.length);") in " ".join(drawn.split()), (
+        "the press is not lit by a step that takes the card, or a trade's bolt by a trade:\n%s"
+        % drawn)
     assert "someOfferHires" not in drawn, (
         "the press is still lit by a turn that hires as it goes:\n%s" % drawn)
 
@@ -18357,6 +18389,8 @@ def test_the_line_speaks_for_taxation_even_once_the_turn_is_made(tmpl, geo):
         # AND NO FEE IS BEING ASKED ON THE COUNTERS, which the line reads next and says before
         # anything else. Its own guard drives the real one over a Bank and the wildcard.
         "function hirePayLine(){ return null; }",
+        # NOR A TRADE, which it reads straight after.
+        _trade_quiet(),
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
     ])
@@ -18958,6 +18992,7 @@ def test_the_confirm_sounds_like_what_the_press_actually_does(tmpl, gen):
         "function endTurn(){ DID.push('ended'); return true; }",
         "function commitTurn(){ DID.push('committed'); return true; }",
         "function declineReturn(){ return false; }",
+        _trade_quiet(),
         _function(tmpl, "confirmable"),
         _alloc_absent(tmpl),
         _function(tmpl, "confirmCue"),
@@ -19210,6 +19245,7 @@ def _alloc_prelude(tmpl, geo, offers=None):
         _function(tmpl, "allocLine"),
         _function(tmpl, "putResourcesDown"),
         _hire_quiet(tmpl),
+        _trade_quiet(),
         _function(tmpl, "confirmable"),
         "var LIVE_TURN = liveTurnOffers();",
         _walk_tree_from_the_offers(),
@@ -19755,6 +19791,7 @@ def _alms_prelude(tmpl, geo, offers=None):
         _function(tmpl, "dvText"),
         _function(tmpl, "putResourcesDown"),
         _hire_quiet(tmpl),
+        _trade_quiet(),
         _function(tmpl, "confirmable"),
         "var LIVE_TURN = liveTurnOffers();",
         _walk_tree_from_the_offers(),
@@ -20531,6 +20568,7 @@ def test_the_card_says_what_a_hire_is_paid_in_and_not_what_the_merchant_named(tm
         "var S = {used: {}};",
         "function paidOnCounters(){ return false; }",
         _the_fee(tmpl),
+        _the_cards_that_trade(tmpl),
         _function(tmpl, "buildingTerms"),
         "function card(with_, resource){ return {sourceType: 'live_market_hire', liveRound: 1,"
         "   usable: true, hireResource: resource || 'wheat', hireCost: 1, id: 'infirmary',"
@@ -22031,8 +22069,12 @@ def test_the_bank_is_the_third_payment_on_the_stocks(tmpl, geo):
     from pilgrim.rules.buildings import COUNTER_PAID_BUILDING_IDS, SINGLE_ACT_BUILDING_IDS
 
     payments = _decl(tmpl, "PAYMENTS")
-    assert re.findall(r'mark: "(\w+)"', payments) == ["alms", "hirePay", "bank"], (
+    # AND IT IS THE LAST OF FOUR, since a trade is asked there too: after a fee, which a card
+    # pays before it trades, and before the Bank, because the card that opened the trade is
+    # the question in front of the player.
+    assert re.findall(r'mark: "(\w+)"', payments) == ["alms", "hirePay", "trade", "bank"], (
         "the payments a store is asked for, in the order they are asked: %s" % payments)
+    assert "return tradeWants(key);" in payments and "tradeClick(ev);" in payments, payments
     assert "return bankWants(key);" in payments and "bankClick(ev);" in payments, payments
 
     # THE LIST IS THE ENGINE'S, spelled in geometry for the reason the route buildings are.
@@ -22066,95 +22108,502 @@ def _step_offer(ident, building, direction=None, amount=None, payment=None, sour
                        **({} if payment is None else {"hire_payment": payment})}}
 
 
+def _trade_offer(ident, building, gives, gets, bank=None, source="own_active",
+                 direction=None, payment=None):
+    """One conversion as /actions.json sends it: the step's fields, and the trade it makes."""
+    (given, given_n), (got, got_n) = gives, gets
+    way = direction or ("sell_%s" % given if got == "silver" else "buy_%s" % got)
+    return {"decision_id": ident, "type": "BuildingConversionStep",
+            "fields": {"building_id": building, "source": source, "direction": way,
+                       "amount": got_n if way.startswith("buy") else given_n,
+                       **({} if payment is None else {"hire_payment": payment}),
+                       **({} if bank is None else {"bank_replaced_resource": bank})},
+            "trade": {"gives": {"resource": given, "amount": given_n},
+                      "gets": {"resource": got, "amount": got_n}, "bank": bank}}
+
+
+def _trade_prelude(tmpl, geo, steps) -> str:
+    """The trade's own functions, lifted, over a list of steps and a card on screen."""
+    lines = geo.as_dict()["lines"]
+    return "\n".join([
+        "var LEGAL = {turn_step: %s};" % json.dumps(steps),
+        "var GEO = %s;" % json.dumps({
+            "lines": {key: lines[key] for key in (
+                "tradeEither", "tradeOneWay", "tradeMade", "tradePressOne",
+                "hirePayOr", "hirePayWith")},
+            "tradeBuildings": geo.as_dict()["tradeBuildings"]}),
+        "var S = {seat: 'p1', step: {building: null, payment: null},"
+        "         trade: {building: null, gets: null, amount: 0}};",
+        "var OWN_ACTIVE = %s;" % _decl(tmpl, "OWN_ACTIVE"),
+        'var PANEL_CARD = "card", SHOWING = PANEL_CARD, PLAYING = true;',
+        "var BUILDING_SEL = 'grain_store';",
+        "function panelShowing(){ return SHOWING; }",
+        "function thisColumnIsPlaying(){ return PLAYING; }",
+        "var NAMES = {grain_store: 'Grain Store', brewery: 'Brewery', stone_yard: 'Stone Yard'};",
+        "function buildingById(id){ return NAMES[id] ? {id: id, name: NAMES[id]} : null; }",
+        "function theBanksName(){ return 'Bank'; }",
+        "var SENT = [], DRAWN = {board: 0, stocks: 0};",
+        # WHAT SENDING A STEP DOES TO THIS STATE, and no more: the id goes and the trade is
+        # put down. The real one is driven where a hire goes on to its trade.
+        "function sendTheStep(step){ SENT.push(step.id);"
+        "  S.trade = {building: null, gets: null, amount: 0}; return true; }",
+        # WHAT A PRESS REDRAWS: the board, which holds the line, the card and the Confirm; and
+        # the player's stocks, which hold the frames.
+        "function render(){ DRAWN.board += 1; } function drawPlayerBoard(){ DRAWN.stocks += 1; }",
+        "function sfxWake(){} function sfx(){} function resourceCue(key){ return key; }",
+        _function(tmpl, "liveStepOffers"),
+        _function(tmpl, "tradeStepsOn"), _function(tmpl, "oneTrade"),
+        _function(tmpl, "tradeAsk"), _function(tmpl, "openTheTrade"),
+        _function(tmpl, "tradeChosen"), _function(tmpl, "tradeAfterPress"),
+        _function(tmpl, "tradeWants"), _function(tmpl, "tradePress"),
+        _function(tmpl, "tradeToSend"), _function(tmpl, "tradeAmount"),
+        _function(tmpl, "waysSaid"), _function(tmpl, "tradeLine"),
+        _function(tmpl, "stockName"),
+        "var LIVE_STEPS = liveStepOffers();",
+        "var STOCKS = ['piety', 'wheat', 'stone', 'silver'];",
+        "function now(){ var send = tradeToSend();"
+        "  return {asked: !!tradeAsk(), line: tradeLine(),"
+        "          framed: STOCKS.filter(tradeWants), send: send ? send.id : null,"
+        "          sent: SENT.slice()}; }",
+    ])
+
+
 @needs_node
-def test_a_committed_step_is_narrowed_and_sent_like_a_turn(tmpl):
-    """Falsified by a board that reads `LEGAL.turn_step` and still cannot send one.
+def test_a_trade_is_pressed_up_on_the_counters_and_sent_by_the_confirm(tmpl, geo):
+    """RUN, NOT READ: a Grain Store in hand, its bolt, the two stocks it moves, and the Confirm.
 
-    THE OTHER HALF OF THE LIST, WHICH THIS BOARD HAD NEVER READ. `LEGAL.turn_step` has been in
-    every payload since the server was written and nothing looked at it: over four seeded games,
-    96 of 433 positions offered a committed step and the board could not send one of them. That is
-    finding 5.
+    THE TRADE GOES EITHER WAY AND TO ANY AMOUNT, so it is said in presses: the stock the player
+    wants more of is pressed, once for each, and the other steps back. What stands is said on
+    the line with "Confirm", and the Confirm sends that one step. Nothing is sent before it --
+    the engine takes one use of a building a turn, so the amount is said before the send.
 
-    AND IT IS NARROWED AND NOT BUILT, by the same rule the turns are: four questions -- which card,
-    which direction, how much, what pays to hire it -- each narrowing where it has been answered
-    and standing aside where it has not. The send lights when one step is left.
+    THE BOARD READS THE TRADE AND RULES ON NOTHING. Each conversion on offer arrives with what
+    it hands over and what it brings in; a press is allowed where some trade on offer brings in
+    one more of that stock, and steps back where the stock is the one being handed over. So a
+    seat with three silver can press wheat three times and no more, and that is the engine's
+    count and not the page's.
 
-    THE AMOUNT IS PRESSED UP AND STOPS WHERE THE STEPS DO. Measured over played games the amounts
-    a card offers run from one without a gap, so another press is another unit -- and a press past
-    the largest is refused, which is the dead end every step since the sixth has closed.
+    FROM A BUILDING IN HAND AND NO OTHER. A conversion from the market carries its hire's fee
+    inside it; that is the step this board no longer sends, and it is not counted here.
 
-    Falsify: match the amount exactly from the first press; let the amount run past the offers;
-    light the send with two steps left; keep the card's own answer when another card is pressed.
+    AND IT IS ASKED OF THE CARD ON SCREEN, BY THE SEAT THAT IS PLAYING, as a fee is.
+
+    Falsify: send on a press; let the amount run past the offers; refuse the step back; frame
+    a stock the trade does not move; count the market's conversions; ask it with the card
+    closed, or of a column that is only looking; leave the trade standing after its own mark
+    is pressed again.
+    """
+    steps = [
+        # THE LARGER SALE FIRST, so the rate on the line is read off the smallest trade and not
+        # off whichever the engine happened to list.
+        _trade_offer("sell two", "grain_store", ("wheat", 2), ("silver", 2)),
+        _trade_offer("sell one", "grain_store", ("wheat", 1), ("silver", 1)),
+        _trade_offer("buy one", "grain_store", ("silver", 1), ("wheat", 1)),
+        _trade_offer("buy two", "grain_store", ("silver", 2), ("wheat", 2)),
+        _trade_offer("buy three", "grain_store", ("silver", 3), ("wheat", 3)),
+        # THE OLDER SPELLING, hire and trade in one, which the engine still offers.
+        _trade_offer("hire and buy four", "grain_store", ("silver", 4), ("wheat", 4),
+                     source="market", payment="wheat"),
+        _trade_offer("stone for silver", "stone_yard", ("stone", 1), ("silver", 1)),
+        # AND A STEP ON THE SAME CARD THAT IS NOT A TRADE, which carries none.
+        {"decision_id": "not a trade", "type": "BuildingActivationStep",
+         "fields": {"building_id": "grain_store", "source": "own_active"}},
+    ]
+    got = _node(_trade_prelude(tmpl, geo, steps), """(function(){ var out = {};
+      function press(key){ return tradePress(key); }
+      out.read = LIVE_STEPS.length;
+      out.inHand = tradeStepsOn("grain_store").map(function(one){ return one.id; });
+      out.unopened = now();
+      out.opened = openTheTrade("grain_store") && now();
+      out.drawnOnOpening = DRAWN; DRAWN = {board: 0, stocks: 0};
+      out.wheat = [press("wheat"), now()];
+      out.drawnOnAPress = DRAWN; DRAWN = {board: 0, stocks: 0};
+      press("wheat"); press("wheat");
+      out.wheatThree = now();
+      out.wheatFour = [press("wheat"), now()];
+      out.aStockItDoesNotMove = [press("stone"), press("piety")];
+      out.backOne = [press("silver"), now()];
+      press("silver"); press("silver");
+      out.backToNothing = now();
+      out.silver = [press("silver"), now()];
+      press("silver");
+      out.silverTwo = now();
+      out.silverThree = [press("silver"), now()];
+      // ---- AND THE QUESTION IS THE CARD'S AND THE PLAYING SEAT'S.
+      SHOWING = "record"; out.cardCovered = now(); SHOWING = PANEL_CARD;
+      BUILDING_SEL = "stone_yard"; out.anotherCard = now(); BUILDING_SEL = "grain_store";
+      PLAYING = false; out.onlyLooking = now(); PLAYING = true;
+      out.stillStanding = now();
+      // ---- AND THE MARK THAT OPENED IT PUTS IT DOWN.
+      DRAWN = {board: 0, stocks: 0};
+      out.markAgain = openTheTrade("grain_store") && now();
+      out.drawnOnPuttingDown = DRAWN; DRAWN = {board: 0, stocks: 0};
+      out.state = S.trade;
+      // ---- ONE OF EACH AND NO MORE: still a trade that goes either way, though each way
+      // is the same amount.
+      var ALL = LIVE_STEPS;
+      LIVE_STEPS = ALL.filter(function(one){ return one.amount === 1; });
+      openTheTrade("grain_store");
+      out.oneOfEach = now();
+      openTheTrade("grain_store");
+      // ---- ONE WAY ONLY: nothing to buy with.
+      LIVE_STEPS = ALL.filter(function(one){ return one.direction !== "buy_wheat"; });
+      openTheTrade("grain_store");
+      out.oneWay = now();
+      return out; })()""")
+
+    quiet = {"asked": False, "line": None, "framed": [], "send": None, "sent": []}
+    assert got["read"] == 8 and got["inHand"] == [
+        "sell two", "sell one", "buy one", "buy two", "buy three"], (
+        "the trades a card in hand offers are not the ones from a building in hand: %s"
+        % got["inHand"])
+    assert got["unopened"] == quiet, "a trade is asked before its card's corner is pressed"
+    assert got["opened"] == {
+        "asked": True, "framed": ["wheat", "silver"], "send": None, "sent": [],
+        "line": "Grain Store: 1 wheat for 1 silver, either way \u2014 press the one you want "
+                "more of"}, got["opened"]
+    assert got["wheat"] == [True, {
+        "asked": True, "framed": ["wheat", "silver"], "send": "buy one", "sent": [],
+        "line": "Grain Store: 1 silver for 1 wheat \u2014 Confirm"}], got["wheat"]
+    # THREE IS WHAT THE OFFERS REACH, so the stock being gathered stops taking the press and
+    # only the step back is left.
+    assert got["wheatThree"] == {
+        "asked": True, "framed": ["silver"], "send": "buy three", "sent": [],
+        "line": "Grain Store: 3 silver for 3 wheat \u2014 Confirm"}, got["wheatThree"]
+    assert got["wheatFour"] == [False, got["wheatThree"]], (
+        "the amount ran past what the engine offers -- to the trade that hires as it goes, "
+        "or to none: %s" % got["wheatFour"])
+    assert got["aStockItDoesNotMove"] == [False, False], got["aStockItDoesNotMove"]
+    assert got["backOne"] == [True, {
+        "asked": True, "framed": ["wheat", "silver"], "send": "buy two", "sent": [],
+        "line": "Grain Store: 2 silver for 2 wheat \u2014 Confirm"}], got["backOne"]
+    assert got["backToNothing"] == got["opened"], (
+        "stepped all the way back, the trade is not the open question it began as: %s"
+        % got["backToNothing"])
+    assert got["silver"] == [True, {
+        "asked": True, "framed": ["wheat", "silver"], "send": "sell one", "sent": [],
+        "line": "Grain Store: 1 wheat for 1 silver \u2014 Confirm"}], got["silver"]
+    assert got["silverTwo"] == {
+        "asked": True, "framed": ["wheat"], "send": "sell two", "sent": [],
+        "line": "Grain Store: 2 wheat for 2 silver \u2014 Confirm"}, got["silverTwo"]
+    assert got["silverThree"] == [False, got["silverTwo"]], got["silverThree"]
+    for where in ("cardCovered", "anotherCard", "onlyLooking"):
+        assert got[where] == quiet, (
+            "a trade is asked %s: %s" % (where, got[where]))
+    assert got["stillStanding"] == got["silverTwo"], (
+        "looking away lost what had been pressed: %s" % got["stillStanding"])
+    assert got["markAgain"] == quiet and got["state"] == {
+        "building": None, "gets": None, "amount": 0}, (
+        "the mark that opened the trade does not put it down: %s" % got["markAgain"])
+    assert got["oneOfEach"] == got["opened"], (
+        "one trade each way is not asked as a trade that goes either way: %s" % got["oneOfEach"])
+    assert got["oneWay"] == {
+        "asked": True, "framed": ["silver"], "send": None, "sent": [],
+        "line": "Grain Store: 1 wheat for 1 silver \u2014 press Silver, once for each"}, (
+        got["oneWay"])
+    # AND EACH OF THE THREE REDRAWS THE BOARD AND THE STOCKS, ONCE: the line, the Confirm and
+    # the frames all change on a press, and none of them is drawn by anything else.
+    for when in ("drawnOnOpening", "drawnOnAPress", "drawnOnPuttingDown"):
+        assert got[when] == {"board": 1, "stocks": 1}, (
+            "%s: the board was redrawn %s times" % (when, got[when]))
+
+
+@needs_node
+def test_one_trade_goes_at_the_press_and_two_ways_to_pay_it_are_asked(tmpl, geo):
+    """RUN, NOT READ: the Brewery's bolt, with wheat, with a Bank, with both and with neither.
+
+    ONE WHEAT FOR TWO SILVER ASKS NOTHING, so the press in the corner makes the trade. Ruled
+    30 December 2026: "the conversion should just be performed when hire building / bolt icon
+    is pressed as there is no choice involved."
+
+    WITH A BANK IN HAND THE WHEAT MAY BE A SILVER INSTEAD, which is a silver gained and the
+    Bank's one transaction. That is a choice where the seat has wheat as well, and it is asked
+    the way a fee is: the two stocks that could pay are framed and a press on one sends it. No
+    Confirm -- there is nothing to press up. With no wheat there is one way again and it goes
+    at the press.
+
+    Falsify: ask where there is one way; send the first where there are two; light the Confirm
+    for it; call the wheat the Bank's; frame a stock neither way hands over.
+    """
+    wheat = _trade_offer("brew wheat", "brewery", ("wheat", 1), ("silver", 2),
+                         direction="sell_wheat_for_silver")
+    banked = _trade_offer("brew bank", "brewery", ("silver", 1), ("silver", 2), bank="wheat",
+                          direction="sell_wheat_for_silver")
+    got = _node(_trade_prelude(tmpl, geo, []), """(function(){ var out = {};
+      BUILDING_SEL = "brewery";
+      var WHEAT = %s, BANKED = %s;
+      function offered(list){ LEGAL = {turn_step: list}; LIVE_STEPS = liveStepOffers();
+        SENT = []; S.trade = {building: null, gets: null, amount: 0}; }
+      offered([]);
+      out.nothing = [openTheTrade("brewery"), now()];
+      offered([WHEAT]);
+      out.wheatOnly = [openTheTrade("brewery"), now()];
+      offered([BANKED]);
+      out.bankOnly = [openTheTrade("brewery"), now()];
+      offered([WHEAT, BANKED]);
+      out.both = [openTheTrade("brewery"), now()];
+      out.stone = tradePress("stone");
+      out.silver = [tradePress("silver"), now()];
+      offered([WHEAT, BANKED]); openTheTrade("brewery");
+      out.wheat = [tradePress("wheat"), now()];
+      return out; })()""" % (json.dumps(wheat), json.dumps(banked)))
+
+    quiet = {"asked": False, "line": None, "framed": [], "send": None}
+    assert got["nothing"] == [False, dict(quiet, sent=[])], got["nothing"]
+    assert got["wheatOnly"] == [True, dict(quiet, sent=["brew wheat"])], (
+        "one trade with one way to pay it was not made at the press: %s" % got["wheatOnly"])
+    assert got["bankOnly"] == [True, dict(quiet, sent=["brew bank"])], got["bankOnly"]
+    assert got["both"] == [True, {
+        "asked": True, "framed": ["wheat", "silver"], "send": None, "sent": [],
+        "line": "Brewery: 1 wheat, or 1 silver with your Bank, for 2 silver \u2014 press one"}], (
+        "the Brewery's two ways are not asked as agreed: %s" % got["both"])
+    assert got["stone"] is False
+    assert got["silver"] == [True, dict(quiet, sent=["brew bank"])], got["silver"]
+    assert got["wheat"] == [True, dict(quiet, sent=["brew wheat"])], got["wheat"]
+
+
+@needs_node
+def test_the_confirm_is_the_trades_while_a_trade_is_asked(tmpl):
+    """RUN, NOT READ: the Confirm with a trade open and nothing pressed, with one pressed up,
+    and with none.
+
+    THE LINE SAYS THE TRADE AND "Confirm", so that is what the Confirm does while a trade is
+    asked -- and all it does. With nothing pressed up it is dark, though the turn's end is
+    waiting to be sent: a press that ended the turn there would be the board doing something
+    other than what its line had just said.
+
+    Falsify: end the turn under an open trade; send the turn's end instead of the trade; keep
+    the Confirm dark once the trade is put down.
     """
     got = _node("\n".join([
-        "var LEGAL = {turn_step: %s};" % json.dumps([
-            _step_offer("sell one", "grain_store", "sell_wheat", 1, "wheat"),
-            _step_offer("sell two", "grain_store", "sell_wheat", 2, "wheat"),
-            _step_offer("sell one in silver", "grain_store", "sell_wheat", 1, "silver"),
-            _step_offer("buy one", "grain_store", "buy_wheat", 1, "wheat"),
-            _step_offer("move a serf", "pulpit", payment="wheat"),
-        ]),
-        "var S = {step: {building: null, direction: null, amount: 0, payment: null}};",
-        "function drawRoundPanel(){} function setStatus(){} function drawPlayerBoard(){}",
-        _function(tmpl, "liveStepOffers"),
-        _function(tmpl, "stepsStillOffered"), _the_bolts_rule_quiet(tmpl),
-        _function(tmpl, "stepMade"),
-        _function(tmpl, "stepValuesOf"),
-        _function(tmpl, "stepsOn"),
-        _function(tmpl, "pressStep"),
-        _function(tmpl, "stepWantsMore"),
-        "var LIVE_STEPS = liveStepOffers();",
-    ]), """(function(){
-      var out = {read: LIVE_STEPS.length,
-                 on: {grain_store: stepsOn("grain_store"), pulpit: stepsOn("pulpit"),
-                      mill: stepsOn("mill")}};
-      // ---- NOTHING PRESSED: every step stands and none can be sent.
-      out.quiet = {left: stepsStillOffered().length, made: stepMade()};
-      pressStep("building", "grain_store");
-      out.card = {left: stepsStillOffered().length,
-                  ways: stepValuesOf("direction"), pays: stepValuesOf("payment")};
-      pressStep("direction", "sell_wheat");
-      out.way = {left: stepsStillOffered().length, amounts: stepValuesOf("amount"),
-                 pays: stepValuesOf("payment")};
-      pressStep("payment", "wheat");
-      out.paid = {left: stepsStillOffered().length, made: (stepMade() || {}).id || null,
-                  wantsMore: stepWantsMore()};
-      // ---- AND AT ONE, TWO IS STILL ON OFFER. The amounts are read under everything pressed
-      // EXCEPT the amount, so the press that was made does not take the rest off the card --
-      // the payment presses' rule, read again for a count.
-      pressStep("amount", 1);
-      out.one = {made: (stepMade() || {}).id || null, amounts: stepValuesOf("amount"),
-                 wantsMore: stepWantsMore()};
-      pressStep("amount", 2);
-      out.two = {made: (stepMade() || {}).id || null, wantsMore: stepWantsMore()};
-      // ---- AND A CARD WITH ONE STEP IS SETTLED BY NAMING IT, which is the Pulpit.
-      pressStep("building", "pulpit");
-      out.pulpit = {made: (stepMade() || {}).id || null,
-                    direction: S.step.direction, amount: S.step.amount};
-      return out;
-    })()""")
+        "var ASKED = null, MADE = null, SENT = [];",
+        "function tradeAsk(){ return ASKED; }",
+        "function tradeToSend(){ return ASKED ? MADE : null; }",
+        "function sendTheStep(step){ SENT.push('step ' + step.id); return true; }",
+        "function sendDecision(kind, id){ SENT.push(kind + ' ' + id); }",
+        "var LIVE_END = {id: 'end'};",
+        _function(tmpl, "confirmable"), _function(tmpl, "confirmCue"),
+        _function(tmpl, "advancePhase"),
+        "function now(){ SENT = [];"
+        "  return {lit: confirmable(), cue: confirmCue(), went: advancePhase(),"
+        "          sent: SENT.slice()}; }",
+    ]), """(function(){ var out = {};
+      ASKED = {id: 'grain_store'};
+      out.nothingPressed = now();
+      MADE = {id: 'buy two'};
+      out.pressedUp = now();
+      ASKED = null;
+      out.noTrade = now();
+      return out; })()""")
+    assert got["nothingPressed"] == {"lit": False, "cue": None, "went": False, "sent": []}, (
+        "a trade is asked with nothing pressed and the Confirm does something else: %s"
+        % got["nothingPressed"])
+    assert got["pressedUp"] == {"lit": True, "cue": "select", "went": True,
+                                "sent": ["step buy two"]}, got["pressedUp"]
+    assert got["noTrade"] == {"lit": True, "cue": "confirm", "went": True,
+                              "sent": ["action end"]}, got["noTrade"]
 
-    assert got["read"] == 5, "the board did not read the committed steps: %s" % (got["read"],)
-    assert got["on"] == {"grain_store": 4, "pulpit": 1, "mill": 0}, got["on"]
-    assert got["quiet"] == {"left": 5, "made": None}, (
-        "with nothing pressed a step was already sendable: %s" % (got["quiet"],))
-    assert got["card"]["left"] == 4 and got["card"]["ways"] == ["sell_wheat", "buy_wheat"], (
-        "naming the card did not narrow to its own steps: %s" % (got["card"],))
-    assert got["way"]["left"] == 3 and sorted(got["way"]["pays"]) == ["silver", "wheat"], (
-        "naming the direction left %s" % (got["way"],))
-    # ---- AND THE AMOUNT IS NOT AN ANSWER UNTIL IT IS PRESSED, so one and two both stand.
-    assert got["paid"]["left"] == 2 and got["paid"]["made"] is None, (
-        "the amount answered before it was pressed: %s" % (got["paid"],))
-    assert got["paid"]["wantsMore"] is True, got["paid"]
-    assert got["one"] == {"made": "sell one", "amounts": [1, 2], "wantsMore": True}, (
-        "at one wheat the card has forgotten that two is on offer, so the amount cannot be "
-        "pressed up: %s" % (got["one"],))
-    assert got["two"] == {"made": "sell two", "wantsMore": False}, (
-        "pressing the amount up to two does not reach the two-wheat step, or still wants more: %s"
-        % (got["two"],))
-    assert got["pulpit"] == {"made": "move a serf", "direction": None, "amount": 0}, (
-        "naming another card kept the first card's answers, or did not settle a card with one "
-        "step: %s" % (got["pulpit"],))
+
+@needs_node
+def test_a_hire_of_a_card_that_trades_goes_on_to_its_trade(tmpl, geo):
+    """RUN, NOT READ: the hire mark of a Grain Store, the fee, and what the board does next.
+
+    THE HIRE IS A STEP OF ITS OWN AND THE TRADE IS A SECOND. The press on the mark was a press
+    for what the card does, so when the hire comes back the board goes straight on: the card is
+    put back on screen and its trade is asked -- or made, where it asks nothing.
+
+    THE CARD HAS TO BE PUT BACK because every decision puts it down: the round end's telling
+    takes the panel after each one, and what stays on screen is a drawing nothing is asking
+    about. A trade is asked of the card on screen.
+
+    AND ONLY A HIRE OF A CARD THAT TRADES DOES THIS. A Guild hired, or a holder's own trade
+    sent, is followed by nothing.
+
+    Falsify: go on after any step; go on where the hire did not take; leave the card closed;
+    open a trade for a holder's bolt through the taking it does not have.
+    """
+    got = _node("\n".join([
+        "var GEO = %s;" % json.dumps({"tradeBuildings": geo.as_dict()["tradeBuildings"]}),
+        "var S = {merchant: 3, step: {building: 'x', payment: 'wheat'},"
+        "         trade: {building: 'x', gets: 'wheat', amount: 2}};",
+        "var OWN_ACTIVE = %s;" % _decl(tmpl, "OWN_ACTIVE"),
+        "var BUILDING_SEL = null, MERCHANT_WAS = null, SENT = [], OPENED = [], TRADES = 0;",
+        "function report(){}",
+        "function buildingById(id){ return {id: id}; }",
+        "function sendDecision(kind, id){ SENT.push(kind + ' ' + id); }",
+        "function tradeStepsOn(){ return new Array(TRADES); }",
+        "function openTheTrade(id){ OPENED.push(id); return true; }",
+        "function takingStepsLeft(id, mine){ return TAKINGS; }",
+        "function takingPaysOf(){ return []; } function movingSteps(){ return []; }",
+        "var MOVE = null, TAKINGS = [];",
+        _function(tmpl, "tradeCard"),
+        "var TRADE_NEXT = %s;" % _decl(tmpl, "TRADE_NEXT"),
+        _function(tmpl, "sendTheStep"), _function(tmpl, "goOnToTheTrade"),
+        _function(tmpl, "takeStepOf"),
+        "function after(step, trades){ OPENED = []; BUILDING_SEL = null; TRADES = trades;"
+        "  sendTheStep(step); var next = TRADE_NEXT; goOnToTheTrade();"
+        "  return {next: next, opened: OPENED.slice(), card: BUILDING_SEL,"
+        "          forgotten: TRADE_NEXT}; }",
+    ]), """(function(){ var out = {};
+      out.hire = after({id: 'h', building: 'grain_store', source: 'market', payment: 'wheat'}, 3);
+      out.state = {step: S.step, trade: S.trade};
+      out.hireThatDidNotTake = after({id: 'h', building: 'brewery', source: 'p2',
+                                      payment: null}, 0);
+      out.guild = after({id: 'g', building: 'guild', source: 'market', payment: 'wheat'}, 3);
+      out.holdersTrade = after({id: 't', building: 'grain_store', source: 'own_active',
+                                payment: null}, 3);
+      // ---- AND THE CORNER: a card in hand that trades opens its trade and takes nothing.
+      OPENED = []; SENT = []; TAKINGS = [];
+      out.holdersBolt = [takeStepOf('stone_yard', true), OPENED.slice(), SENT.slice()];
+      // ---- WHILE THE SAME CARD ON THE MARKET IS TAKEN, like any other.
+      OPENED = []; SENT = [];
+      TAKINGS = [{id: 'hire it', building: 'stone_yard', source: 'market', payment: 'stone'}];
+      out.strangersMark = [takeStepOf('stone_yard', false), OPENED.slice(), SENT.slice()];
+      return out; })()""")
+    assert got["hire"] == {"next": "grain_store", "opened": ["grain_store"],
+                           "card": "grain_store", "forgotten": None}, (
+        "a Grain Store hired does not go on to its trade, with its card on screen: %s"
+        % got["hire"])
+    assert got["state"] == {"step": {"building": None, "payment": None},
+                            "trade": {"building": None, "gets": None, "amount": 0}}, (
+        "a step sent leaves the question it answered standing: %s" % got["state"])
+    assert got["hireThatDidNotTake"] == {"next": "brewery", "opened": [], "card": None,
+                                         "forgotten": None}, got["hireThatDidNotTake"]
+    for name in ("guild", "holdersTrade"):
+        assert got[name] == {"next": None, "opened": [], "card": None, "forgotten": None}, (
+            "%s is followed by a trade: %s" % (name, got[name]))
+    assert got["holdersBolt"] == [True, ["stone_yard"], []], got["holdersBolt"]
+    assert got["strangersMark"] == [True, [], ["turn_step hire it"]], got["strangersMark"]
+    # AND THE BOARD GOES ON AFTER THE POSITION IS DRAWN AND THE MERCHANT TOLD, in the one
+    # place a decision's answer is taken.
+    send = _code(_function(tmpl, "sendDecision"))
+    assert send.index("drawTheNewPosition();") < send.index("tellTheMerchantMoved();") < (
+        send.index("goOnToTheTrade();")) < send.index("done();"), (
+        "the trade is opened before the position it is asked of has been drawn:\n%s" % send)
+    # AND A POSITION THAT ARRIVES PUTS DOWN WHATEVER TRADE WAS BEING PRESSED UP, before that:
+    # the stocks it was counted against are not the stocks the new position holds.
+    assert "S.trade = {building: null, gets: null, amount: 0};" in _code(
+        _function(tmpl, "takeThePosition")), (
+        "a trade pressed up survives the position it was pressed against")
+
+
+def test_a_press_anywhere_else_puts_a_trade_down(tmpl):
+    """Falsified by a trade left asking under a sow, a duty action or another card.
+
+    A TRADE HAS NO MOMENT OF THE TURN TO PASS. A fee's question goes down when its hire can no
+    longer be made; a building in hand may be traded with before the sow, after it and after
+    the action, so nothing would ever put its question down -- and while it stands it takes the
+    line and the Confirm. Found by driving it: the acolytes were lifted and sown under "press
+    the one you want more of".
+
+    SO THE NEXT PRESS ANYWHERE ELSE PUTS IT DOWN, on the way down, before whatever was pressed
+    answers. Its own controls keep it: the four stocks, the Confirm, and the mark that opened
+    it, which puts it down itself.
+
+    Falsify: drop the listener; let it fire after the press it guards; keep the trade for a
+    press on a tile; put it down for a press on a stock or on the Confirm.
+    """
+    code = _code(tmpl)
+    assert _decl(tmpl, "TRADE_KEEPS") == '"#mine .pm-r, #mark-commit, .binfo .hirepress"', (
+        _decl(tmpl, "TRADE_KEEPS"))
+    listener = " ".join("""document.addEventListener("click", function(ev){
+      if (!S.trade.building) return;
+      var at = ev.target;
+      if (at && at.closest && at.closest(TRADE_KEEPS)) return;
+      S.trade = {building: null, gets: null, amount: 0};
+      render();
+      drawPlayerBoard();
+    }, true);""".split())
+    assert listener in " ".join(code.split()), (
+        "a press elsewhere does not put a trade down, or does so after the press has answered")
+    # AND THE THREE PLACES IT NAMES ARE PLACES THIS PAGE DRAWS: a store's cell on the player
+    # board, the Confirm's own element, and the mark in a card's corner.
+    assert 'var cell = el("div", "pm-r", null, res);' in code
+    assert 'e.id = "mark-" + name;' in code and _decl(tmpl, "COMMIT") == '"commit"'
+    assert 'el("div", "mark hirepress"' in code and 'el("div", "binfo", null, box)' in code
+    assert 'box.id = "mine";' in code
+
+
+@needs_node
+def test_a_card_hired_to_trade_with_says_it_is_in_hand(tmpl, geo):
+    """Falsified by a Grain Store whose fee is paid still quoting the fee, or reading as used.
+
+    THE HIRE AND THE TRADE ARE TWO STEPS, so between them the card is in hand and unused. The
+    row the card is drawn from describes a Grain Store on the market that the seat could
+    afford, and quoted its fee -- over a bolt lit to trade with it.
+
+    Falsify: quote the fee; say it of a card that does not trade; say it once the trade is
+    made; say it of a card somebody else hired.
+    """
+    said = geo.as_dict()["lines"]["tradeHired"]
+    assert said == "Hired for this turn \u2014 free to use"
+    got = _node("\n".join([
+        "var GEO = %s;" % json.dumps({"lines": {"tradeHired": said, "paidOnCounters": "x"},
+                                      "tradeBuildings": geo.as_dict()["tradeBuildings"],
+                                      "counterBuildings": [], "players": [{"id": "p1"},
+                                                                          {"id": "p2"}]}),
+        "var BUILDING_REASON_USED = %s;" % _decl(tmpl, "BUILDING_REASON_USED"),
+        "var BUILDING_REASON_IN_EFFECT = %s;" % _decl(tmpl, "BUILDING_REASON_IN_EFFECT"),
+        "var BUILDING_REASON_NO_MERCHANT_RESOURCE = %s;"
+        % _decl(tmpl, "BUILDING_REASON_NO_MERCHANT_RESOURCE"),
+        "var S = {seat: 'p1', used: {}};",
+        "function arrivedYet(){ return true; } function freedNow(){ return false; }",
+        "function seatIndexOf(id){ return id === 'p1' ? 0 : 1; }",
+        _function(tmpl, "paidOnCounters"), _function(tmpl, "hiredThisTurn"),
+        _function(tmpl, "tradeCard"), _function(tmpl, "buildingTerms"),
+        "function row(id, o){ return {id: id, donated: false, liveRound: 2,"
+        "   reason: o.reason || '', sourceType: o.sourceType || 'live_market_hire',"
+        "   usable: true, hiredBy: o.hiredBy === undefined ? null : o.hiredBy,"
+        "   hireResource: 'wheat', hireCost: 1}; }",
+    ]), """({
+      hired: buildingTerms(row('grain_store', {hiredBy: 0})),
+      traded: buildingTerms(row('grain_store', {hiredBy: 0, reason: 'already_used'})),
+      owned: buildingTerms(row('grain_store', {sourceType: 'own_active'})),
+      anotherSeats: buildingTerms(row('grain_store', {hiredBy: 1, reason: 'already_used'})),
+      notATrader: buildingTerms(row('infirmary',
+                                    {hiredBy: 0, reason: 'effect_applies_for_rest_of_turn'})),
+      aHiredCardThatDoesNotTrade: buildingTerms(row('pulpit',
+                                                    {hiredBy: 0, sourceType: 'own_active'}))
+    })""")
+    assert got["hired"] == said, got["hired"]
+    assert got["traded"] == "Used this turn", got["traded"]
+    assert got["owned"] == "Yours \u2014 free to use", got["owned"]
+    assert got["anotherSeats"] == "Used this turn", got["anotherSeats"]
+    assert got["notATrader"] == "In effect for the rest of this turn", got["notATrader"]
+    assert got["aHiredCardThatDoesNotTrade"] == "Yours \u2014 free to use", (
+        got["aHiredCardThatDoesNotTrade"])
+
+
+def test_the_buildings_that_trade_are_the_engines_own(tmpl, geo):
+    """Falsified by a card whose corner opens a trade the engine does not know it makes.
+
+    THE LIST IS THE ENGINE'S, spelled in geometry for the reason the counter buildings are:
+    geometry runs as a script with nothing but the standard library on the path.
+
+    AND THE WORDING IS WHAT WAS AGREED, with the Brewery's built from the fee's own pieces.
+    """
+    from pilgrim.rules.buildings import SINGLE_ACT_BUILDING_IDS, TRADE_BUILDING_IDS
+
+    assert sorted(geo.as_dict()["tradeBuildings"]) == sorted(TRADE_BUILDING_IDS), (
+        "the page opens a trade in the wrong corners: page %r, engine %r"
+        % (geo.as_dict()["tradeBuildings"], sorted(TRADE_BUILDING_IDS)))
+    assert not TRADE_BUILDING_IDS & SINGLE_ACT_BUILDING_IDS, (
+        "a building is both taken whole and traded with: %s"
+        % sorted(TRADE_BUILDING_IDS & SINGLE_ACT_BUILDING_IDS))
+    assert "GEO.tradeBuildings" in _function(tmpl, "tradeCard")
+    lines = geo.as_dict()["lines"]
+    assert lines["tradeEither"] == (
+        "%s: %s for %s, either way \u2014 press the one you want more of")
+    assert lines["tradeOneWay"] == "%s: %s for %s \u2014 press %s, once for each"
+    assert lines["tradeMade"] == "%s: %s for %s \u2014 Confirm"
+    assert lines["tradePressOne"] == "%s: %s, for %s \u2014 press one"
+    # AND THE LINE SAYS IT UNDER A FEE AND OVER A CARD'S RELOCATION, and the page reads a
+    # conversion's trade off the step it arrived on.
+    line = _code(_function(tmpl, "phaseLine"))
+    assert line.index("if (fee) return fee;") < line.index("var trade = tradeLine();") < (
+        line.index("if (trade) return trade;")) < line.index("if (MOVE) return moveAsk();"), (
+        "a trade being asked is not said where a fee is:\n%s" % line[:900])
+    assert "trade: one.trade || null});" in _code(_function(tmpl, "liveStepOffers"))
 
 
 def test_the_turn_survives_a_committed_step_and_nothing_else(tmpl):
@@ -26375,6 +26824,7 @@ def test_a_fee_asked_on_the_counters_is_said_on_the_line(tmpl, geo):
         _function(tmpl, "feeIsTheBanks"),
         _function(tmpl, "dvSourceName"),
         _function(tmpl, "theBanksName"),
+        _function(tmpl, "waysSaid"),
         _function(tmpl, "hirePayLine"),
     ]), """(function(){ var out = {};
       CARD = {id: 'infirmary', name: 'Infirmary', hireCost: 1, hireResource: 'wheat'};
@@ -27363,6 +27813,7 @@ def test_the_payments_are_one_gesture_and_one_box(tmpl):
         "function almsClick(){ PRESSED = 'alms'; }",
         "function hirePayClick(){ PRESSED = 'hire'; }",
         "function bankClick(){ PRESSED = 'bank'; }",
+        _trade_quiet(),
         "var PAYMENTS = %s;" % _decl(_tmpl_text(), "PAYMENTS"),
         # THE STORE'S OWN LOOP, lifted out of the drawing so what is asked is the rule and not
         # the hundred lines of markup around it.
@@ -28127,18 +28578,23 @@ def test_no_hire_mark_on_a_card_the_seat_already_holds(tmpl) -> None:
         "  if (hiredOutsideATurn(b)) return;"
         "  if (openNameAsk()) return;"
         "  var mine = heldBy(b, S.seat);"
-        "  var bolt = mine && singleActCard(b) && !passiveCard(b) && !paidOnCounters(b);"
+        "  var trades = tradeCard(b);"
+        "  var bolt = mine && (singleActCard(b) || trades) && !passiveCard(b)"
+        "             && !paidOnCounters(b);"
         "  if (mine && !bolt) return;"
         "  drawnBeyondTheGuard(bolt ? 'use' : 'hire'); }",
-        "function drew(mine, single, counters){ MINE = mine; SINGLE = single; DREW = null;"
-        "  COUNTERS = !!counters;"
+        "var TRADES = false; function tradeCard(){ return TRADES; }",
+        "function drew(mine, single, counters, trades){ MINE = mine; SINGLE = single;"
+        "  DREW = null; COUNTERS = !!counters; TRADES = !!trades;"
         "  drawHirePress({}, {}, {id: 'chapel'}); return DREW; }",
         "var S = {seat: 'p1'};",
     ])
     got = _node(pre, "({ heldPlain: drew(true, false), heldAct: drew(true, true),"
                      "   notHeld: drew(false, false), notHeldAct: drew(false, true),"
                      "   heldCounters: drew(true, true, true),"
-                     "   notHeldCounters: drew(false, true, true) })")
+                     "   notHeldCounters: drew(false, true, true),"
+                     "   heldTrader: drew(true, false, false, true),"
+                     "   notHeldTrader: drew(false, false, false, true) })")
 
     assert got["heldPlain"] is None, (
         "a building the seat already owns still asks to be hired: %s" % got["heldPlain"]
@@ -28162,6 +28618,14 @@ def test_no_hire_mark_on_a_card_the_seat_already_holds(tmpl) -> None:
     assert got["notHeldCounters"] == "hire", (
         "a Bank nobody holds stopped offering its hire: %s" % got["notHeldCounters"]
     )
+    # AND A CARD THAT TRADES HAS THE BOLT FOR WHOEVER HAS IT IN HAND, though it is no single
+    # act: the press opens its trade. It had a row of buttons and an empty corner.
+    assert got["heldTrader"] == "use", (
+        "a Grain Store in hand has no bolt to open its trade with: %s" % got["heldTrader"]
+    )
+    assert got["notHeldTrader"] == "hire", (
+        "a Grain Store nobody holds stopped offering its hire: %s" % got["notHeldTrader"]
+    )
 
     # ---- AND IT IS THE PAGE'S OWN GUARD, not only this harness's copy of it.
     body = _function(tmpl, "drawHirePress")
@@ -28172,7 +28636,7 @@ def test_no_hire_mark_on_a_card_the_seat_already_holds(tmpl) -> None:
     # AND AFTER THE BOLT IS WORKED OUT, because it is the bolt that decides whether a held
     # card has anything to say. Before it, the guard would take the bolt away with the hire.
     assert said.index(
-        "var bolt = mine && singleActCard(b) && !passiveCard(b) && !paidOnCounters(b);"
+        "var bolt = mine && (singleActCard(b) || trades) && !passiveCard(b) && !paidOnCounters(b);"
     ) < said.index("if (mine && !bolt) return;"), (
         "the held-card guard runs before the bolt it depends on:\n%s" % body
     )
@@ -28196,7 +28660,7 @@ def test_a_passive_building_the_seat_owns_has_an_empty_corner(tmpl) -> None:
     Falsify: drop either guard; apply either to a card that is not passive.
     """
     hire = _function(tmpl, "drawHirePress")
-    bolt = "var bolt = mine && singleActCard(b) && !passiveCard(b) && !paidOnCounters(b);"
+    bolt = "var bolt = mine && (singleActCard(b) || trades) && !passiveCard(b) && !paidOnCounters(b);"
     assert bolt in hire, (
         "the bolt is still offered on a building whose effect is not taken:\n%s" % hire
     )
@@ -28564,6 +29028,7 @@ def _free_hire_prelude(tmpl, geo):
         "var BOLT_LIVE = true; function abilityAskOf(q){ return BOLT_LIVE ? q : null; }",
         _the_fee(tmpl),
         _function(tmpl, "canBeHad"),
+        _the_cards_that_trade(tmpl),
         _function(tmpl, "buildingTerms"),
         "function card(o){ var b = {sourceType: 'unavailable', liveRound: 1, usable: false,"
         "   hireResource: TITHE.order[1], hireCost: 1, id: 'kogge', payableWith: [],"
@@ -29047,7 +29512,6 @@ def _bolt_prelude(tmpl, steps, rows):
         _function(tmpl, "liveStepOffers"),
         _function(tmpl, "standsUnderTheBolt"),
         _function(tmpl, "takingStepsOn"),
-        _function(tmpl, "stepsStillOffered"),
         "var LIVE_STEPS = liveStepOffers();",
         "function ids(list){ return list.map(function(s){ return s.id; }); }",
     ])
@@ -29078,8 +29542,8 @@ def test_the_free_step_stands_under_the_bolt_and_the_paid_ones_without_it(tmpl):
 
     THE DESIGNER'S RULE: the free hire is the Wagon Yard's own effect and is taken with its
     bolt. No bolt pressed is no free hire, and the hire is paid for. So the free step stands only
-    once the bolt is pressed, and the paid ones only while it is not -- for a card taken on its
-    mark and for a conversion assembled in the panel alike.
+    once the bolt is pressed, and the paid ones only while it is not -- for the Guild, and for
+    the hire of a building that trades, which is a taking like any other.
 
     AND A STEP ON THE SEAT'S OWN CARD NAMES NO PAYMENT EITHER, and is no free hire: it stands
     whatever is pressed. So does a paid step on a card nothing frees.
@@ -29094,12 +29558,8 @@ def test_the_free_step_stands_under_the_bolt_and_the_paid_ones_without_it(tmpl):
         _hire_step("my pulpit", "pulpit", source="own_active"),
         _hire_step("well wheat", "well", "wheat"),
         _hire_step("well free", "well"),
-        dict(_hire_step("sell free", "grain_store"),
-             fields={"building_id": "grain_store", "source": "market",
-                     "direction": "sell_wheat", "amount": 1}),
-        dict(_hire_step("sell wheat", "grain_store"),
-             fields={"building_id": "grain_store", "source": "market",
-                     "direction": "sell_wheat", "amount": 1, "hire_payment": "wheat"}),
+        _hire_step("store free", "grain_store"),
+        _hire_step("store wheat", "grain_store", "wheat"),
         # AND A STEP THAT IS NOT ABOUT A BUILDING AT ALL: the Alms table's own question.
         {"decision_id": "alms row", "type": "AlmsThresholdStep",
          "fields": {"threshold": 2, "take": True}},
@@ -29108,9 +29568,10 @@ def test_the_free_step_stands_under_the_bolt_and_the_paid_ones_without_it(tmpl):
       function now(){ return {guild: ids(takingStepsOn("guild", false)),
                               pulpit: ids(takingStepsOn("pulpit", true)),
                               well: ids(takingStepsOn("well", false)),
-                              panel: ids(stepsStillOffered()).filter(function(i){
-                                return i.indexOf("sell") === 0; }),
-                              alms: ids(stepsStillOffered()).indexOf("alms row") >= 0}; }
+                              store: ids(takingStepsOn("grain_store", false)),
+                              // AND A STEP THAT NAMES NO BUILDING STANDS WHATEVER IS PRESSED.
+                              alms: LIVE_STEPS.filter(function(one){
+                                return one.id === "alms row"; }).every(standsUnderTheBolt)}; }
       var out = {};
       out.noBolt = now();
       S.used = {wagon_yard: true};
@@ -29121,12 +29582,12 @@ def test_the_free_step_stands_under_the_bolt_and_the_paid_ones_without_it(tmpl):
     })()""")
 
     assert got["noBolt"] == {"guild": ["guild wheat", "guild silver"], "pulpit": ["my pulpit"],
-                             "well": ["well wheat"], "panel": ["sell wheat"], "alms": True}, (
+                             "well": ["well wheat"], "store": ["store wheat"], "alms": True}, (
         "with no bolt pressed the steps that stand are %s" % got["noBolt"])
     assert got["bolt"] == {"guild": ["guild free"], "pulpit": ["my pulpit"],
                            # NOTHING THE ROW SAYS THE WAGON YARD FREES, so its bolt changes
                            # nothing about this card: the paid step, and never the unpaid one.
-                           "well": ["well wheat"], "panel": ["sell free"], "alms": True}, (
+                           "well": ["well wheat"], "store": ["store free"], "alms": True}, (
         "with the Wagon Yard's bolt pressed the steps that stand are %s" % got["bolt"])
     assert got["anotherCardPressed"] == got["noBolt"], (
         "a card that frees nothing freed a hire: %s" % got["anotherCardPressed"])
@@ -29337,8 +29798,8 @@ def test_a_price_still_being_asked_goes_down_with_the_moment_it_was_asked_in(tmp
     assert got["afterItsMoment"] is None, (
         "the fee is still asked once the hire cannot be made: %s" % got["afterItsMoment"])
     assert got["stillHeldUntilSwept"] == "kogge"
-    assert got["sweptAfterItsMoment"] == {"building": None, "direction": None, "amount": 0,
-                                          "payment": None}, got["sweptAfterItsMoment"]
+    assert got["sweptAfterItsMoment"] == {"building": None, "payment": None}, (
+        got["sweptAfterItsMoment"])
     assert got["onAHeldCard"] == ["wheat", "silver"] and got["heldCardKept"] == "kogge", (
         "a question on a card the seat holds was treated as a hire's")
     assert got["nothingAsked"] is None

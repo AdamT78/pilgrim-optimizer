@@ -573,8 +573,9 @@ the board can offer it. See section 13.
 **The first three rows are what the player DOES, and the board asks each of them differently.** A
 step that asks nothing is pressed in the card's corner and sent. A step that asks *where* is
 pressed in the corner and then answered on the wheel — section 14 has what is untested about that.
-A step that asks *which way and how much* keeps the row of buttons under the card, which is the
-only place those two questions can be put.
+A step that asks *which way and how much* is a trade, and is answered on the player's own
+counters -- it kept a row of buttons under the card until 31 December 2026; see entry 11 in
+section 14.
 
 **Only the steps are something a player DOES.** In the last three rows the hire is an attribute
 of a choice already being made: which route, which duty action, which taxation. You do not hire
@@ -848,8 +849,8 @@ turn would hand it over either way and hand over a silver on top.
 **WHAT IT DOES NOT COVER, AND WHY EACH IS DELIBERATE.** The card says "instead of any single
 resource (including Piety) for one transaction", and three kinds of transaction do not offer it.
 
-*The four conversions, which ARE transactions and are in scope.* **Agreed 23 December 2026, and
-not yet built — this paragraph describes a decision and not the engine.** The Grain Store, the
+*The four conversions, which ARE transactions and are in scope.* **Agreed 23 December 2026 and
+built 31 December 2026 — entry 11 in section 14 has what was pressed.** The Grain Store, the
 Stone Yard, Indulgences and the Brewery are called Conversion by the catalogue, and that is a
 category name rather than a rules claim: buying and selling are transactions, so the Bank's card
 covers them.
@@ -1597,8 +1598,9 @@ because a turn can still use it; what is missing is the board saying that the hi
 still to be chosen.
 
 **6c. Unchanged from the old list.** The Brewery, the only conversion whose arithmetic the Bank
-changes; the three even conversions, right by construction and not by a rule; Give Alms under a
-Mill, five offers wide; and piety, which waits on the map.
+changes -- **built 31 December 2026, entry 11**; the three even conversions, right by
+construction and not by a rule; Give Alms under a Mill, five offers wide; and piety, which
+waits on the map.
 
 **7. A hire is paid when it is pressed. Ruled 28 and 29 December 2026; 7a, 7b and 7c DONE.** The
 designer's words: "you must pay for hire immediately, no delayed payment possible." Twelve
@@ -1988,6 +1990,82 @@ market; Bank owned and no wheat (one way to pay, so nothing is asked and nothing
 wildcard with and without a Bank; a Merchant on stone with a Bank; a Cloisters owned, hired
 from the market and left on the market; a Kogge and a Cloisters together; the names lettered
 and gilded over a seat with nothing to give and nobody to relocate.
+
+**11. A trade is asked on the counters, and its hire is paid at the press. DONE, 31 December
+2026.** Four buildings had a row of buttons on their card -- `Use this building now`, a word
+for each direction, `amount: 1`, the fee's resource, `Commit`. Found by going through all
+twenty-four cards, owned and on the market, at three moments of a turn: the Brewery, the Grain
+Store, Indulgences and the Stone Yard, and no others. They were the last payment not answered
+on the player's own stocks, and the last hire whose fee was not paid when it was pressed: the
+fee travelled inside the trade.
+
+**Ruled, 30 December 2026.** The Brewery: "the conversion should just be performed when hire
+building / bolt icon is pressed as there is no choice involved." The other three, which go
+either way and to any amount: the corner opens the trade and the counters answer it. And the
+fee: "If you want the fee paid at the press - yes, I want this to be the case."
+
+| The card | The press in its corner | Then |
+| --- | --- | --- |
+| Brewery, yours | bolt | 1 wheat goes, 2 silver come. Nothing is asked. |
+| Brewery, on the market | hire mark | the fee is paid, and the sale follows at once |
+| Brewery, with a Bank and wheat | either | `Brewery: 1 wheat, or 1 silver with your Bank, for 2 silver — press one`, the two stocks framed; a press on one sends it |
+| Brewery, with a Bank and no wheat | either | 1 silver goes, 2 come: a silver gained, and the Bank's one transaction |
+| Grain Store, Stone Yard, Indulgences, yours | bolt | the two stocks it moves are framed: `Grain Store: 1 wheat for 1 silver, either way — press the one you want more of` |
+| ...a press on Wheat | | `Grain Store: 1 silver for 1 wheat — Confirm`; again for two; a press on Silver steps back |
+| ...Confirm | | the trade is made, and the card reads `Used this turn` |
+| the same three, on the market | hire mark | the fee is paid -- on the counters where it can be paid two ways -- and the trade is asked as an owner's is. The card reads `Hired for this turn — free to use` |
+| ...and nothing is then traded | | the building stays in hand; its bolt opens the trade again until the turn ends |
+
+Where only one way is open the line names the stock to press: `Grain Store: 1 wheat for 1
+silver — press Silver, once for each`. **The wording is five lines in `geometry.py` and yours
+to reword:** `tradeEither`, `tradeOneWay`, `tradeMade`, `tradePressOne`, `tradeHired`.
+
+**The Confirm is the trade's while a trade is asked.** The line says the trade and `Confirm`,
+so that is what the press does, and with nothing pressed up it is dark -- even where the
+turn's own end is waiting. A press anywhere else on the board puts the trade down and gives
+the Confirm back; the building is still in hand.
+
+**In the engine.**
+
+- **The hire is a step of its own**, offered to a reader that asks for the hires a turn can
+  also spell -- a board -- beside the older step that pays the fee and trades in one, which
+  every recording is replayed against and a search still takes. `_legal_trade_building_hire_
+  steps`. After it the building is in hand until its trade: `hired_buildings` says hired,
+  `used_buildings` says traded, and a trade may be made on either side of the duty action.
+- **It is offered where it leaves something to trade and nowhere else**, which is what the
+  older step was always offered on. A Brewery paid for with the seat's last wheat is not a
+  hire.
+- **The Bank pays a sale's goods** -- `_sale_paid_in_the_banks_silver`. Asked of the rate and
+  not of a list: silver for the goods and the same silver back is the turn that did not trade,
+  spelled a second way, so the three that trade one for one offer nothing and the Brewery,
+  which pays two, offers a silver. `bank_replaced_resource` on the step; `:bank:wheat` on its
+  id, last, so every id written before it is unchanged.
+- **A conversion says what it trades.** `conversion_step_trade` applies the step and reads
+  what moved, so the board is told `1 wheat` for `2 silver` and keeps no word for a direction.
+
+**Two faults found on the way, both the Bank spent twice in one turn.**
+
+- *A duty's cost, and then a fee.* The Bank's spending was read off the hire it paid for and
+  nothing else. An Ordination's wheat paid in silver leaves the Bank's own event, which was
+  not read -- so a Guild's fee could be paid in the Bank's silver after it. Pressed in the
+  engine on main. `_the_banks_transaction_is_spent` reads both now.
+- *A fee and a sale in one step.* The first build accepted a Brewery step that paid its fee
+  and its wheat out of one Bank, because the sale was asked of the state before that step's
+  own hire was written into it. Never offered; found by `tests/test_offered_against_
+  accepted.py`, which holds what the engine offers against what it accepts.
+
+**Guards.** `tests/test_a_trade_is_hired_and_then_made.py` holds the engine over 1,620 made
+hands: what a hire leaves is what an owner would be offered; the hire and the trade reach
+what the one step reached; a hire not offered is refused. On the board, the row's guard is
+rewritten to hold that it stays gone, and the trade has seven of its own.
+
+**Reported, not changed.**
+
+- `docs/rules/Buildings.md` still describes a conversion as one step taken before the sow.
+  The engine has taken them at any point of a turn since they became steps.
+- The audit in `tools/audits/offered_against_accepted.py` asks for the steps a reader of
+  whole turns is offered, so it does not walk a hire taken as a step of its own -- these four
+  or the nine before them. The new guard above does, for these four.
 
 **What the line says -- BUILT AS PROPOSED IN STEP 2, AND STILL YOURS TO REWORD.** Silver is an
 item of its own in the cost clause, named with what spent it; the stock the duty names comes
