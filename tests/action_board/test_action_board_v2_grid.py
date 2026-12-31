@@ -4568,6 +4568,107 @@ def test_the_step_the_mark_sends_is_the_one_that_belongs_to_the_presser(tmpl):
 
 
 @needs_node
+def test_a_held_card_whose_moment_is_before_the_sow_is_shut_by_the_first_acolyte_lifted(tmpl):
+    """Falsified by an Inquisition's bolt that still sends somebody out after the sow.
+
+    THE ENGINE OFFERS THE STEP UNTIL THE WHOLE TURN IS SENT, because it is told nothing of a sow
+    the board is still walking. A held card's bolt was lit for as long as the step was offered --
+    so the Dormitory's and the Inquisition's, which act "at the start of a turn", stayed lit
+    with the acolytes down. Played on 31 December 2026: one moved an acolyte after the sow and
+    the other did nothing, its acolyte already walked off the tile its step names.
+
+    THE HIRE MARK OF THE SAME CARD WAS ALREADY RIGHT, and this is its rule asked for a holder:
+    the published moments, and a card whose last one is before the sow.
+
+    AND THE CARDS WITH A LATER MOMENT ARE NOT TOUCHED. The Pulpit acts before the action, the
+    Library at the end of the turn and the Guild at all three; the Wagon Yard publishes no
+    moment at all.
+
+    Falsify: light a held bolt whenever its step is offered; shut every held card once the sow
+    begins; shut one before anybody is lifted.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    rec = json.loads((ROOT / "ui" / "board_v2" / "buildings" / "recordings"
+                      / "building_state.json").read_text(encoding="utf-8"))
+    names, windows = rec["hire_window_names"], rec["hire_windows"]
+    last = {card: [n for n in names if card in windows[n]][-1]
+            for card in ("dormitory", "inquisition", "pulpit", "library", "guild")}
+    assert last == {"dormitory": names[0], "inquisition": names[0],
+                    "pulpit": names[1], "library": names[2], "guild": names[2]}, (
+        "the published moments moved, and the five cards this guard stands on with them: %s"
+        % (last,))
+    # AND THE GUILD'S FIRST MOMENT IS BEFORE THE SOW, which is what makes it worth having here:
+    # a rule that asked a card's first moment and not its last would shut it.
+    assert "guild" in windows[names[0]], windows
+    assert not any("wagon_yard" in windows[n] for n in names), windows
+
+    pre = "\n".join([
+        "var GEO = {buildings: {padX: 10, padY: 10, hire: 50},"
+        "           marks: {pad: 4}, ribbon: {radius: 3}};",
+        "var CONTROLS = {hire: {name: 'Hire Building'}, use: {name: 'Use this building'}};",
+        "var IMAGES = {'control:hire': 'hire.webp', 'control:use': 'bolt.webp'};",
+        "var BUILDINGS = {hiredOutsideATurn: [], hireWindowNames: %s, hireWindows: %s,"
+        "                 singleAct: ['dormitory', 'inquisition', 'pulpit', 'library',"
+        "                             'guild', 'wagon_yard']};" % (json.dumps(names), json.dumps(windows)),
+        "var WINDOW_BEFORE_SOW = %s;" % _decl(tmpl, "WINDOW_BEFORE_SOW"),
+        "var SENT = [];",
+        "function hireableNow(){ return false; }",
+        "function heldBy(){ return true; }",
+        "function takeStepOf(id, mine){ SENT.push(id + (mine ? ':own' : ':market')); }",
+        _function(tmpl, "singleActCard"),
+        "function passiveCard(){ return false; }",
+        "function abilityAskOf(){ return null; }",
+        "function paidOnCounters(){ return false; }",
+        "var S = {seat: 'p1', lifted: false,"
+        "         step: {building: null, direction: null, amount: 0, payment: null}};",
+        "var LIVE_STEPS = [];",
+        "var OWN_ACTIVE = %s;" % _decl(tmpl, "OWN_ACTIVE"),
+        _function(tmpl, "takingStepsOn"), _the_bolts_rule_quiet(tmpl),
+        "function plateHeight(){ return 60; }",
+        "function px(n){ return n + 'px'; }",
+        "function sfx(){} function sfxWake(){}",
+        "var document = {createElement: function(){ return {setAttribute: function(){}}; }};",
+        "function el(tag, cls, css, parent){"
+        "  var n = {tag: tag, cls: cls || '', kids: [], dataset: {}, fired: null,"
+        "           appendChild: function(k){ n.kids.push(k); return k; },"
+        "           addEventListener: function(_e, f){ n.fired = f; }};"
+        "  if (parent) parent.kids.push(n); return n; }",
+        "function openNameAsk(){ return null; }",
+        _function(tmpl, "hiredOutsideATurn"),
+        _the_cards_that_trade(tmpl),
+        _function(tmpl, "hireWindowsOf"),
+        _function(tmpl, "closedByTheSow"),
+        _function(tmpl, "drawHirePress"),
+        # THE ENGINE OFFERS THE HELD CARD'S STEP IN EVERY CASE, which is the whole point: what
+        # greys the bolt below is never the want of a step.
+        "function draw(id, lifted){ S.lifted = lifted; SENT = [];"
+        "  LIVE_STEPS = [{building: id, source: OWN_ACTIVE, direction: null, amount: null,"
+        "                 payment: null}];"
+        "  var frame = {kids: [], appendChild: function(k){ frame.kids.push(k); return k; }};"
+        "  drawHirePress(frame, {width: 300, height: 300}, {id: id});"
+        "  var press = frame.kids[0].kids[0];"
+        "  if (press.fired) press.fired({stopPropagation: function(){}});"
+        "  return {mark: press.dataset.mark, grey: / off/.test(press.cls), sent: SENT.slice()}; }",
+    ])
+    cards = ("dormitory", "inquisition", "pulpit", "library", "guild", "wagon_yard")
+    got = _node(pre, "({%s})" % ", ".join(
+        "%s: {before: draw('%s', false), sown: draw('%s', true)}" % (c, c, c) for c in cards))
+
+    # ---- BEFORE ANYBODY IS LIFTED EVERY ONE OF THEM IS A LIVE BOLT THAT SENDS ITS OWN STEP.
+    for card in cards:
+        assert got[card]["before"] == {"mark": "use", "grey": False, "sent": [card + ":own"]}, (
+            "%s, held, is not a live bolt before the sow: %s" % (card, got[card]["before"]))
+    # ---- THE SOW SHUTS THE TWO THAT ACT AT THE START OF A TURN, AND A GREY BOLT DOES NOTHING.
+    for card in ("dormitory", "inquisition"):
+        assert got[card]["sown"] == {"mark": "use", "grey": True, "sent": []}, (
+            "%s, held, can still be used with the acolytes lifted: %s" % (card, got[card]["sown"]))
+    # ---- AND IT SHUTS NO CARD WHOSE MOMENT IS LATER, OR THAT PUBLISHES NONE.
+    for card in ("pulpit", "library", "guild", "wagon_yard"):
+        assert got[card]["sown"] == {"mark": "use", "grey": False, "sent": [card + ":own"]}, (
+            "%s, held, was shut by a sow it has nothing to do with: %s" % (card, got[card]["sown"]))
+
+
 def test_a_building_whose_hire_is_a_step_is_taken_on_the_mark(tmpl):
     """The Guild's hire is on no turn, so the mark that asks the turns greyed for it always.
 
@@ -4642,6 +4743,8 @@ def test_a_building_whose_hire_is_a_step_is_taken_on_the_mark(tmpl):
         'function openNameAsk(){ return null; }',
         _function(tmpl, "hiredOutsideATurn"),
         _the_cards_that_trade(tmpl),
+        # AND NO SOW HAS BEGUN, so no held card is shut by one. That rule has a guard of its own.
+        "function closedByTheSow(){ return false; }",
         _function(tmpl, "drawHirePress"),
         "function draw(mine, steps, traded){ MINE = mine; LIVE_STEPS = steps; TOOK = []; SENT = [];"
         "  BUILDINGS.singleAct = traded ? [] : ['guild'];"
@@ -5773,6 +5876,8 @@ def test_the_hire_press_keeps_its_slot_and_goes_grey(tmpl, gen):
         "function paidOnCounters(){ return false; }",
         _function(tmpl, "hiredOutsideATurn"),
         _the_cards_that_trade(tmpl),
+        # AND NO SOW HAS BEGUN, so no held card is shut by one. That rule has a guard of its own.
+        "function closedByTheSow(){ return false; }",
         _function(tmpl, "drawHirePress"),
         "function draw(id, can, steps){ CAN = can; STEPS = steps; TOOK = [];"
         "  var frame = {kids: [], appendChild: function(k){ frame.kids.push(k); return k; }};"
@@ -17663,7 +17768,11 @@ def test_the_hire_press_stands_on_a_duty_plate_and_adds_nothing(tmpl, geo):
     #
     # AND A CARD THAT TRADES IS LIT BY A TRADE, for whoever has it in hand: a conversion is not
     # a taking -- it carries a direction and an amount -- and is counted by tradeStepsOn.
-    assert ("var can = bolt ? (trades ? !!tradeStepsOn(b.id).length : !!taking.length) "
+    #
+    # AND A HELD CARD'S STEP IS NOT ENOUGH ONCE THE SOW HAS SHUT IT -- closedByTheSow, which has
+    # a guard of its own over the published moments.
+    assert ("var can = bolt ? (trades ? !!tradeStepsOn(b.id).length "
+            ": (!!taking.length && !closedByTheSow(b))) "
             ": (hireableNow(b) && !!taking.length);") in " ".join(drawn.split()), (
         "the press is not lit by a step that takes the card, or a trade's bolt by a trade:\n%s"
         % drawn)

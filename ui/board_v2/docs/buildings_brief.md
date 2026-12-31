@@ -1138,6 +1138,23 @@ pressing it says "the next hire is free", and the target is then chosen on its o
 hire. Built for the hires a turn carries (6a); the Guild and the Dormitory are 6b in the Bank's
 list below.
 
+**SO NONE OF THE FOUR IS LEFT, AND THE HEADING IS HISTORY -- played 31 December 2026.** Every
+building was put in a seat's hand in turn and its card opened before the sow, after it and at
+the end of the turn. Ten held cards carry a bolt: Brewery, Grain Store, Indulgences, Stone
+Yard, Guild, Dormitory, Inquisition, Library, Pulpit and the Wagon Yard. Each lights and acts
+at a moment of its own. The Bank's, the Customs House's and the Scriptorium's corners are
+empty, as ruled.
+
+**WHAT WAS WRONG WITH THE BOLTS WAS THE OTHER WAY ROUND: TWO THAT STAYED LIT.** A held
+Dormitory's and a held Inquisition's bolt were lit after the sow, on cards that say "at the
+start of a turn", because a holder's bolt asked only whether the engine offers the step -- and
+the engine is told nothing of a sow until the whole turn is sent. The Inquisition's then moved
+an acolyte after the sow; the Dormitory's did nothing, its acolyte already walked off the tile
+its step names. The same cards on the market were right, their hire marks greying with the
+first acolyte lifted. A holder's bolt asks the same published moments now -- `closedByTheSow`
+-- and no other held card is touched: the Pulpit, the Guild, the Library and the cards that
+trade have a moment after the sow, and the Wagon Yard publishes none.
+
 ### The Bank: what is left, in order
 
 **REWRITTEN 27 DECEMBER 2026, AFTER THE BANK WAS DRIVEN END TO END.** The list that stood here was
