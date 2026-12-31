@@ -4512,7 +4512,10 @@ function drawHirePress(e, f, b){
   //
   // AND A TRADE IS LIT BY A TRADE ON OFFER, which is not a taking: it carries a direction and
   // an amount, and is counted by tradeStepsOn.
-  var can = bolt ? (trades ? !!tradeStepsOn(b.id).length : !!taking.length)
+  // AND A HELD CARD THE SOW HAS SHUT IS GREY, THOUGH THE ENGINE STILL OFFERS ITS STEP. See
+  // closedByTheSow: the engine is told nothing of a sow until the whole turn is sent.
+  var can = bolt ? (trades ? !!tradeStepsOn(b.id).length
+                           : (!!taking.length && !closedByTheSow(b)))
                  : (hireableNow(b) && !!taking.length);
   var key = bolt ? "use" : "hire";
   var B = GEO.buildings, side = B.hire;
@@ -5433,6 +5436,29 @@ function windowOpenNow(b){
   // built.
   if (LIVE_END && now !== null) return takingStepsOn(b.id, false).length > 0;
   return now !== null && hireWindowsOf(b).indexOf(now) >= 0;
+}
+
+// WHETHER THE SOW HAS SHUT A CARD THE SEAT HOLDS.
+//
+// A HELD CARD'S BOLT WAS LIT FOR AS LONG AS THE ENGINE OFFERED ITS STEP, and the engine offers a
+// Dormitory's and an Inquisition's until the whole turn is sent -- it is told nothing of a sow
+// while the board is still walking it. So both bolts stayed lit after the acolytes were down,
+// on two cards that say "at the start of a turn". Played on 31 December 2026: the Inquisition's
+// sent somebody out of the City after the sow, and the Dormitory's did nothing at all, because
+// the acolyte its step names had already been walked off the tile.
+//
+// THE SAME CARDS ON THE MARKET WERE ALREADY RIGHT. Their hire marks grey with the first acolyte
+// lifted, because a hire asks the card's published moments; a holder's bolt never did. This is
+// that question for a holder, asked of the same list: a card whose LAST moment is before the
+// sow is shut once the sow has begun. `S.lifted` is what says it has, and it is put back by
+// Redo turn and by every new position -- a Dormitory's own acolyte coming up leaves it alone,
+// so the mark that opened that question is still the way out of it.
+//
+// AND NO OTHER HELD CARD IS TOUCHED. The Pulpit, the Guild, the Library and the cards that
+// trade have a moment after the sow; the Wagon Yard publishes none.
+function closedByTheSow(b){
+  var open = hireWindowsOf(b);
+  return !!S.lifted && open[open.length - 1] === WINDOW_BEFORE_SOW;
 }
 
 // AND IS THIS THE LAST OF THEM, which is a different question and the one the shimmer asks.
