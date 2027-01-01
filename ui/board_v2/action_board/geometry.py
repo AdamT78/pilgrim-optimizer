@@ -502,28 +502,10 @@ ROW_X = (CANVAS_W - GAP - SITE_W - GAP_WIDE) - (2 * ART_W + ART_GAP)   # 220
 BUILDING_LEFT_X = ROW_X - GAP_WIDE - SITE_W      # 60, one wide gap left of the wheel
 BUILDING_RIGHT_X = CANVAS_W - GAP - SITE_W       # 1256, one gap inside the canvas
 
-# THE GAME'S NAME, IN THE CANVAS'S OWN CORNER AND NOT THE MODULE'S.
-#
-# IT BELONGS TO THE TABLE, NOT TO THIS BOX. The module is 1400 wide and is one thing standing on
-# a canvas the game is actually played on -- 2039, with the extra 639 kept to the LEFT for the
-# player boards. A wordmark pinned to the module's own corner sits in the middle of that table
-# with 639px of board to its left, which is where it was first put and is what the screenshot
-# came back about.
-#
-# SO THE MARGIN IS FROM THE CANVAS'S EDGE and the page works out where that is: the free column
-# is a build input, not a constant, so this file cannot know it. What is published is the inset
-# and nothing else; see drawLogo() for the subtraction and the check guard for the assertion
-# that every canvas the game is played on has room for it.
-#
-# THE SAME MARGIN THE RIGHT-HAND COLUMN KEEPS, which is one gap: that column ends at
-# CANVAS_W - GAP, so the board is inset by GAP on that side and the name is inset by GAP from
-# the canvas on this one. check() asserts the two against each other rather than trusting this.
-LOGO_X = GAP                                             # 16
-# AND THE HEIGHT IS THE ONE THAT WAS ASKED FOR. It is the height and not the width because the
-# constraint moved with the logo: against the first duty card the width was what ran out, and in
-# the free column nothing does -- so the chosen number is the one you can see. The width is the
-# drawing's own, at `width: auto`, which at the cut filed today makes it 248.
-LOGO_H = 80
+# NO WORDMARK STANDS ON THIS BOARD ANY MORE. It was parked at the foot of the free column, under
+# the player board, and it was taken off when the seat table moved there: the column holds the
+# panel, the player board and the table, and what is left under them is air. The setup page
+# still draws the game's name and keeps its own record of where the drawing came from.
 
 # AND THE LINE MOVES WITH THE CARDS IT STANDS OVER, for the reason its width follows them: it is
 # read against the two pictures, not against the module.
@@ -1102,15 +1084,11 @@ def building_site_y(count: int) -> int:
 #
 # The seat table and the player board stand in the canvas's free column -- the room to the LEFT
 # of the 1400-wide module -- and how wide that column is depends on which canvas the board was
-# dropped into, which is a build input this file never sees. drawLogo() already works it out the
-# only way it can be known, by subtracting the module from the stage, and these two use the same
-# measurement.
+# dropped into, which is a build input this file never sees. The page works it out the only way
+# it can be known, by subtracting the module from the stage -- see freeColumnWidth().
 #
 # SO WHAT IS PUBLISHED HERE IS THE HALF THAT IS A RELATIONSHIP: the inset from the column's own
-# edges, which is the board's gap and the same one the wordmark stands on, and the line the seat
-# table's foot sits on, which is the alms table's foot and therefore the card row's. "I want the
-# lower edge of the seat table to be on the same horizontal line as the lower edge of the alms
-# table" is the request, and that is the form it is kept in.
+# edges, which is the board's gap, and the line the first thing under the panel starts on.
 #
 # AND NO x OR width, DELIBERATELY. A rect here would be a box this file does not own and cannot
 # check -- and test_every_rect_geometry_publishes_is_on_the_page would send the canvas check
@@ -1119,31 +1097,44 @@ COLUMN_INSET = GAP
 
 # THE ROUND END'S PANEL, AT THE HEAD OF THE FREE COLUMN.
 #
-# ITS TOP AND ITS FOOT ARE THE ALMS TABLE'S, so the two read as one band across the top of the
-# board with the module standing between them. That line used to be the seat table's and is the
-# panel's now: the request was "one horizontal line under both", and which two things it runs
-# under is the only part of it that has changed.
+# ITS TOP IS THE ALMS TABLE'S AND ITS FOOT NO LONGER IS. The two used to read as one band across
+# the top of the board, 247 tall, and the panel's type was cut to fit that: four sizes of its
+# own, none of them the board's, and a row of answers fifteen pixels high on the screen it was
+# reported from. The panel now sets its words at the two sizes the building stacks use and its
+# answers at a size a finger can find, and it is as tall as the fullest round end then needs.
+#
+# WHAT 306 HOLDS, so the next change can redo the sum rather than guess. Ten and ten of
+# padding, a 27 header and 12 under it leave the record 247. Its deeper column is the right-hand
+# one at a full table with a Confession Box resolved: the Merchant's heading and two lines (68),
+# a gap (14), then Start Player's heading, two lines, the seat line, and one row of answers
+# (136) -- 218, with a line to spare. The left column is three headings and four lines at a
+# season end, 182.
+#
+# AND THE LINE TO SPARE IS NOT SLACK. tests/test_the_round_panel_never_clips_a_press.py swells
+# every line box in the record by a quarter, as a stand-in for another machine's fonts, and the
+# deepest record has to fit swollen; 303 is the least that does. The same sum is held without a
+# browser by test_the_fullest_record_fits_the_panel_by_arithmetic, which is the one CI can run.
 #
 # AND NO x OR width, FOR THE REASON THE COLUMN STATES NONE. The free column is a build input, so
 # this file cannot know where it begins or how wide it is; the page insets the panel by
 # COLUMN_INSET on both sides, exactly as it already insets the table and the player board.
 PANEL_Y = ALMS_Y                                 # 55, level with the drawn card row
-PANEL_H = ALMS_H                                 # 247, so its foot is the alms table's
+PANEL_H = 306
 PANEL = {"y": PANEL_Y, "height": PANEL_H}
 
 # AND THE TWO BLOCKS BELOW IT HANG FROM THE PANEL, NOT FROM THE BOARD.
 #
-# THE SEAT TABLE WAS PLACED BY ITS FOOT, because its height is its contents' -- two seats make a
-# shorter table than four -- and the line that had to hold was the bottom one. With the panel
-# above it that reverses. The top is now the line that has to hold, and the table grows DOWNWARD
-# into a column that has room for it: at four seats the player board still ends near 830 of 1200.
+# THE PLAYER BOARD FIRST AND THE SEAT TABLE UNDER IT, which is the other way round from how
+# they stood. The board is what a player reads all turn and the table is what they glance at,
+# so the board has the place nearer the eye. It also stopped moving: it used to hang from the
+# table's foot and dropped as seats were added, and it now starts on one line at every table.
 #
-# WHICH IS WHAT MAKES THE PLAYER BOARD DROP AS SEATS ARE ADDED. It no longer stands on a line of
-# the board's -- it stood on the building stack's first site -- but on the table's own foot, and
-# the table's foot is wherever its rows end. So the file states where the table starts and how
-# much air goes under it; the page measures the rest, as it already measures the column's width.
-COLUMN_TABLE_Y = PANEL_Y + PANEL_H + GAP         # 318, one gap under the panel
-COLUMN_STACK_GAP = GAP                           # and the same gap again under the table
+# THE TABLE IS THE ONE THAT HANGS NOW, from the board's foot, and grows DOWNWARD into a column
+# that has room for it -- at four seats it ends near 915 of 1200. So the file states where the
+# stack starts and how much air goes between the two; the page measures the board's height, as
+# it already measures the column's width.
+COLUMN_STACK_Y = PANEL_Y + PANEL_H + GAP         # 377, one gap under the panel
+COLUMN_STACK_GAP = GAP                           # and the same gap again under the player board
 
 # HOW MANY FIGURES EACH POOL'S BOX IS DRAWN TO HOLD, WHICH IS NOT A CEILING. Nothing in the
 # engine caps the village or the abbey -- Workforce refuses a negative count and nothing else,
@@ -1155,7 +1146,7 @@ COLUMN_STACK_GAP = GAP                           # and the same gap again under 
 # grow as serfs are ordained and there is no number that is right, so five is a drawing decision
 # and the chip is what makes it safe -- which is the whole reason the chip is here.
 POOL_FIGURES = {"village": 8, "abbey": 5}
-COLUMN = {"inset": COLUMN_INSET, "tableY": COLUMN_TABLE_Y,
+COLUMN = {"inset": COLUMN_INSET, "stackY": COLUMN_STACK_Y,
           "stackGap": COLUMN_STACK_GAP,
           "poolFigures": dict(POOL_FIGURES)}
 BUILDINGS_MAX_ROWS = (BUILDINGS_ROOM + BUILDINGS_ROW_GAP) // (BUILDINGS_ROW_H + BUILDINGS_ROW_GAP)
@@ -1409,6 +1400,24 @@ LIVE_PHASE = "action"
 # AND THE ONE THE HAND BELONGS TO, named here rather than typed into the page. The board asks
 # "am I sowing" in several places, and copies of the string "sow" are copies to get wrong.
 SOW_PHASE = "sow"
+
+# AND THE THREE FACTS, NAMED FOR THE PANEL. The phases above are where the board's presses go;
+# these are the three moments the buildings go by, which a player has to know to tell why a
+# card's bolt or hire mark has gone grey. Dormitory and Inquisition act at the beginning, and
+# the Kogge and the Cloisters have to be hired there; whatever boosts an action is hired before
+# the action is chosen; the Library acts at the end. The panel lists the three while a turn is
+# played and marks the one the turn stands in -- see drawTurnSteps and turnStepNow on the page.
+#
+# EACH SENTENCE SAYS WHEN ITS STEP IS AND NOT WHAT MAY BE DONE IN IT. The status line already
+# says what is being asked, and the line under a building's name already says when that
+# building's moment is; a third account of either would be one more thing to disagree.
+#
+# THE KEYS ARE THE ORDER, AND check() HOLDS THEM. The page marks a step by its position.
+TURN_STEPS = (
+    ("beginning", "Beginning of turn", "Before the Acolytes are picked up"),
+    ("sow_and_action", "Sow & Action Selection", "Sow, then a Duty Action or a Tithe"),
+    ("end", "End of turn", "After the action is chosen"),
+)
 
 # THE BOARD'S OWN STATUS WORDING, which is the phases above and the refusals below.
 #
@@ -2065,11 +2074,11 @@ def as_dict() -> dict:
         # input and the page insets the panel in it, exactly as it does the table below.
         "panel": dict(PANEL),
         # THE COLUMN'S TWO NUMBERS, AND NOT A RECT. See COLUMN: the width is the stage's less
-        # the module's and the page measures it, as the wordmark already does.
+        # the module's and the page measures it.
         "column": dict(COLUMN),
-        # NO HEIGHT AND NO y. The height is the drawing's own -- see LOGO_W -- and the top is the
-        # card row's, which the page already works out from the slot and the lift it is drawn at.
-        "logo": {"x": LOGO_X, "height": LOGO_H},
+        # THE THREE STEPS OF A TURN, IN THE ORDER THEY ARE PLAYED. See TURN_STEPS.
+        "turnSteps": [{"key": key, "name": name, "line": line}
+                      for key, name, line in TURN_STEPS],
         # THE BUILDINGS FRAME, PUBLISHED NOW THAT IT IS DRAWN. It goes in with the drawing and
         # not before it -- see the note where this used to say so.
         # AND WHERE THE HIRE PRESS STANDS IN THE FRAME, which is a mark like any other and so
@@ -2224,18 +2233,10 @@ def gaps() -> dict:
 def check() -> list:
     """Everything this file asserts about itself. Returns the complaints; empty means sound."""
     bad = []
-    # THE TWO MARGINS, ASSERTED AGAINST EACH OTHER. The wordmark is inset from the left edge by
-    # whatever the right-hand column of buildings is inset from the right, which is the whole of
-    # what was asked for -- so it is checked as that rather than as "both are 16".
+    # THE TWO MARGINS, ASSERTED AGAINST EACH OTHER. What stands in the free column is inset from
+    # its edges by whatever the right-hand column of buildings is inset from the right -- so it
+    # is checked as that rather than as "both are 16".
     right_margin = CANVAS_W - (CANVAS_W - GAP)
-    if LOGO_X != right_margin:
-        bad.append("the wordmark is %d from the left edge where the buildings are %d from the "
-                   "right" % (LOGO_X, right_margin))
-    # AND NOTHING HERE ABOUT ITS WIDTH OR WHERE IT ENDS. It stands in the canvas's free column,
-    # whose size is a build input this file never sees, so whether it fits is asked of the real
-    # canvases by a guard that has the list -- not here, where it could only be assumed.
-    if LOGO_H < 1:
-        bad.append("the wordmark is %d tall, which is not a height" % LOGO_H)
     for name, v in gaps().items():
         if v not in (GAP, GAP_WIDE):
             bad.append("%s is %d, and this board has only %d and %d in it"
@@ -2341,27 +2342,37 @@ def check() -> list:
                    % (ALMS["y"] + ALMS["height"], building_site_y(12)))
     if ALMS["x"] < 0:
         bad.append("the alms table starts at %d, which is off the canvas" % ALMS["x"])
-    # ---- AND THE PANEL RUNS WITH THE ALMS TABLE, which is the request in the form it was
-    # made: one horizontal line under both, whatever height either turns out to want.
+    # ---- AND THE PANEL STARTS WITH THE ALMS TABLE AND RUNS PAST IT. One line across the top of
+    # the board; the foot is the panel's own, because what it holds is taller than a card.
     if PANEL["y"] != ALMS["y"]:
         bad.append("the panel starts at %d and the alms table at %d"
                    % (PANEL["y"], ALMS["y"]))
-    if PANEL["y"] + PANEL["height"] != ALMS["y"] + ALMS["height"]:
-        bad.append("the panel ends at %d and the alms table ends at %d"
-                   % (PANEL["y"] + PANEL["height"], ALMS["y"] + ALMS["height"]))
-    # ---- AND THE SEAT TABLE STANDS UNDER THE PANEL, by one gap and not by a number of its own.
-    if COLUMN["tableY"] != PANEL["y"] + PANEL["height"] + GAP:
-        bad.append("the seat table starts at %d and the panel ends at %d, one gap short of it"
-                   % (COLUMN["tableY"], PANEL["y"] + PANEL["height"]))
+    if PANEL["height"] < ALMS["height"]:
+        bad.append("the panel is %d tall, which is shorter than the %d it was cramped at"
+                   % (PANEL["height"], ALMS["height"]))
+    # ---- AND THE STACK STARTS UNDER THE PANEL, by one gap and not by a number of its own.
+    if COLUMN["stackY"] != PANEL["y"] + PANEL["height"] + GAP:
+        bad.append("the player board starts at %d and the panel ends at %d, one gap short of it"
+                   % (COLUMN["stackY"], PANEL["y"] + PANEL["height"]))
     if COLUMN["stackGap"] < 1:
-        bad.append("the player board is given %d of air under the seat table"
+        bad.append("the seat table is given %d of air under the player board"
                    % COLUMN["stackGap"])
     for pool, count in POOL_FIGURES.items():
         if count < 1:
             bad.append("the %s box is drawn to hold %d figures" % (pool, count))
-    if COLUMN["inset"] != LOGO_X:
-        bad.append("the column insets its contents by %d and the wordmark stands at %d, so two "
-                   "things in one column are on two margins" % (COLUMN["inset"], LOGO_X))
+    if COLUMN["inset"] != right_margin:
+        bad.append("the column insets its contents by %d where the buildings are %d from the "
+                   "right, so the board's two sides are on two margins"
+                   % (COLUMN["inset"], right_margin))
+    # ---- AND A TURN HAS THREE STEPS, EACH WITH A NAME AND A SENTENCE. The page marks one of them
+    # by its place in this list, so a step added here without a fact to mark it by would be a
+    # heading nothing ever reaches.
+    if [key for key, _name, _line in TURN_STEPS] != ["beginning", "sow_and_action", "end"]:
+        bad.append("the turn's steps are %s, and the page marks them by position"
+                   % [key for key, _name, _line in TURN_STEPS])
+    for key, name, line in TURN_STEPS:
+        if not name or not line:
+            bad.append("the turn step %s has no name or no sentence under it" % key)
     # ---- AND THE FOUR SPACES ARE BUILT OUT OF THE TRACK'S OWN RHYTHM, which is what makes every
     # box edge land on a row edge instead of halfway down one.
     if ALMS_SPACE_H != 2 * (ALMS_ROW_H + ALMS_ROW_GAP):

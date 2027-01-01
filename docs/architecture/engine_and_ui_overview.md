@@ -124,6 +124,11 @@ The room to the left of the board's module holds the Alms table, the seat table 
 board, and all three are drawn from `capture_player_state.py`'s recording by exactly the rule
 above: the engine decides, the page draws.
 
+In the free column the order from the top is the round panel, the player board, and the seat
+table under the board. The board starts on one line at every table; the seat table hangs from the
+board's foot (`seatTableTop`) and the board puts it back there every time it is redrawn. The game's
+name is no longer drawn on this board; the setup page still draws it.
+
 What crosses that seam is every seat's village and abbey, the three resources, piety, trade
 routes, the named slot contents with the engine's own used and free counts, the six
 special-activity counts, the alms position, how many alms spaces the seat holds, and
@@ -739,8 +744,8 @@ and noisier. Undecided.
 
 ### The round panel — what it carries, what it takes, and what is still planned
 
-The panel stands in the board's free column, cut to the Alms table's height, and
-`/round_end.json` feeds it. The reading has three states and one shape, so the page reads one
+The panel stands in the board's free column, level with the Alms table at the top and taller than
+it (306 against the card row's 247), and `/round_end.json` feeds it. The reading has three states and one shape, so the page reads one
 block whichever it is: a round that is being played is **dormant** and the panel carries that
 round's standing facts; a round that has just ended is a **round end**; and a game that has not
 started is the **opening**.
@@ -854,13 +859,36 @@ game does. The panel's title reads "Setup phase" over the same moment, which is 
 apart — and geometry's own word for it went with the round counter that used to print it, rather
 than being left in the config for a page that no longer asks for it.
 
-**The panel cannot grow, so the record has to fit.** 247 pixels, and a multicol that runs out of
-room does not clip or scroll: it opens a third column off the right edge and what is left of the
-record is simply not on the board. Nothing throws and nothing logs. `tests/test_round_end_panel_fits.py`
-drives the fullest states in a browser — a season end, the cap on top of it, and a pause putting a
-question and its answers in the last block — and asserts the record never spills, with at least a
-line of slack. It has caught one real fault already: the start-player block printed its seat line
-*and* its question, one thing said twice, and the second cost a line it did not have.
+**The panel is a fixed height, so the record has to fit.** It was 247, the Alms table's height,
+and its type was cut to fit that: four sizes of its own and answers fifteen pixels high on screen.
+It is 306 now and is set at the two sizes the rest of the board reads in — 17.5 for what a player
+reads, 14 for headings, the seat line and the answers. Three things keep the record inside it:
+
+* **Every line has a stated height in pixels.** A line box left to the face differs between
+  machines, which is how a record that fitted in the browser it was measured in went over the edge
+  on macOS, twice. Stated, the record's depth is a sum.
+* **A step keeps the room its fullest reading needs.** `drawRoundBlock` counts a step's parts into
+  `--lines` and the block is never shorter than its heading and that many lines, so Season End
+  saying two lines instead of one moves no heading under it. Steps 1 to 3 stand in the left column
+  and 4 and 5 in the right, every round.
+* **The seats' answers are four equal cells on one row**, in the right-hand column, so a full
+  table does not wrap the row. The Confession Box's answers keep their own widths.
+
+Two guards hold it. `tests/test_the_round_panel_never_clips_a_press.py` lays the deepest record
+out in a browser and swells every line box by a quarter; CI has no browser, so it runs only where
+one is installed. `test_the_fullest_record_fits_the_panel_by_arithmetic` does the same sum from the
+stylesheet and runs everywhere. `tests/test_round_end_panel_fits.py` is the older browser file:
+ten of its cases were already failing before the panel changed — they read page names that no
+longer exist — and it is skipped in CI for the same reason, so nothing reports it.
+
+**While a round is played the panel also lists the turn's three steps** — Beginning of turn, Sow &
+Action Selection, End of turn — beside the round's standing facts, and marks the one the turn
+stands in (`turnStepNow`, wording in `TURN_STEPS`). They are the three moments the buildings'
+windows close on: the first lift ends the beginning, and an action chosen begins the end. Until
+this stood there, a bolt or hire mark going grey was the only sign a moment had passed.
+
+The opening has two steps and gives each its own column, so Setup Sow stands beside Start Player
+rather than under its answers.
 
 #### Which parts spoke, and who says what they are called
 

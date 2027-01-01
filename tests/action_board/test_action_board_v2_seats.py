@@ -20,6 +20,7 @@ import copy
 import importlib.util
 import json
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -389,29 +390,29 @@ def _draw_seat_table(page):
     return page[start:page.index("function freeColumnWidth(){", start)]
 
 
-def test_the_seat_table_stands_under_the_panel_in_a_measured_column(page):
+def test_the_seat_table_hangs_under_the_player_board_in_a_measured_column(page):
     """TWO HALVES, AND ONLY ONE OF THEM CAN BE GEOMETRY'S.
 
     The column is the room to the LEFT of the 1400-wide module, and how wide that is depends on
     which canvas the board was dropped into -- a build input geometry.py never sees. So the x and
-    the width are measured here, the way the wordmark's already are, and the FOOT comes from
-    geometry: the alms table's foot, which is the card row's.
+    the width are measured here, and the line the stack starts on comes from geometry.
 
-    AND IT IS PLACED BY ITS TOP NOW, WHICH IS A REVERSAL. It used to hang by its foot from the
-    alms table's line, because its height is its contents' and the line that had to hold was the
-    bottom one. The round end's panel stands in that space now, so the top is the line that has
-    to hold and the table grows downward from it -- which is what carries the player board below
-    it down as seats are added.
+    AND IT HANGS FROM THE PLAYER BOARD'S FOOT, WHICH IS THE SECOND REVERSAL. It began hung by its
+    own foot from the alms table's line; then the round end's panel took that space and it was
+    placed by its top, with the player board below it dropping as seats were added. The two have
+    changed places: the board is read all turn and this is glanced at, so the board has the place
+    nearer the panel and this is the one that hangs.
 
-    Falsify: place it by its foot again; type the inset or the anchor; measure the panel's
-    rendered box, which is the same number by a longer route and a second owner.
+    Falsify: give it a line of its own again; type the inset or the anchor; read the board's
+    rendered rect, which brings the viewport into a number that is not in it.
     """
     body = _draw_seat_table(page)
-    assert "top: px(GEO.column.tableY)" in body, (
-        "the table's top is not geometry's one anchor for it:\n%s" % body)
+    assert "top: px(seatTableTop())" in body, (
+        "the table's top is not the measured foot of the board above it:\n%s" % body)
+    assert "GEO.column.stackY" not in body, (
+        "the table stands on the stack's first line, which is the player board's now:\n%s" % body)
     assert "GEO.column.footY" not in body and "GEO.canvas.height" not in body, (
-        "the table is still hung by its foot, which the panel's arrival reversed:\n%s" % body)
-    assert "318" not in body, "the anchor is typed into the page"
+        "the table is hung by its foot, which the panel's arrival reversed:\n%s" % body)
     # THREE READINGS OF THE INSET: the refusal when the column is too narrow to hold anything,
     # the left edge, and the width. A page that typed 16 and 32 into the last two still reads it
     # once for the refusal, so counting is what tells those apart.
@@ -419,12 +420,19 @@ def test_the_seat_table_stands_under_the_panel_in_a_measured_column(page):
         "the inset is read %d times, and the left edge and the width are two of the three -- "
         "one of them has been typed" % body.count("GEO.column.inset"))
     assert "bottom:" not in body, (
-        "the table is hung by its foot again, so the panel above it and the table would\n"
-        "both own the same line and the seat count would push the table up into it")
-    for literal in ("302", "318", "607", "16)", "639"):
-        assert literal not in body, (
-            "drawSeatTable contains the literal %s, and the column's numbers are either "
-            "geometry's or measured" % literal)
+        "the table is hung by its foot again, so a table with more seats would grow up into "
+        "the board it hangs from")
+    where = _function(page, "seatTableTop")
+    assert "GEO.column.stackY" in where and "offsetHeight" in where, (
+        "the table's top is not the stack's start plus the board's own height:\n%s" % where)
+    assert "GEO.column.stackGap" in where, (
+        "the air under the board is typed rather than stated:\n%s" % where)
+    assert "getBoundingClientRect" not in body and "getBoundingClientRect" not in where, (
+        "the table reads a rendered rect, which brings the viewport into a board coordinate")
+    for literal in ("302", "318", "377", "607", "16)", "639"):
+        assert literal not in body and literal not in where, (
+            "the seat table's placing contains the literal %s, and the column's numbers are "
+            "either geometry's or measured" % literal)
 
 
 def test_the_free_column_is_measured_in_one_place(page):
@@ -622,33 +630,90 @@ def _pool_figures(page):
     return page[start:page.index("// THE SEAT TABLE,", start)]
 
 
-def test_the_player_board_stands_on_the_seat_tables_foot(page):
-    """THE ANCHOR THAT NEEDED building_site_y. "Move the player board down so it is on the same
-    visual horizontal line as the first of 6 building frames" -- and that line is the browser's
-    answer to a centring, which is why the prototype read it off a rendered element after layout,
-    asynchronously, with a resize listener.
+def test_the_player_board_stands_on_the_line_under_the_panel(page):
+    """THE BOARD HAS ONE LINE AT EVERY TABLE, and the seat table is what moves.
 
-    IT STANDS ON THE SEAT TABLE'S FOOT NOW. It used to stand on the building stack's first site,
-    which geometry stated outright; with the round end's panel at the head of the column the
-    table above it grows with the seat count, so the one number this cannot be told is where
-    that table ends. Geometry states where the table starts and how much air goes under it, and
-    the page measures the rest -- the same division the column's width already lives by.
+    IT USED TO STAND ON THE SEAT TABLE'S FOOT, measured, because the table stood above it and a
+    four-seat table pushed it down. Before that it stood on the building stack's first site. It
+    stands on the line geometry states now -- one gap under the panel -- and the table hangs
+    from ITS foot, so the thing a player reads all turn does not move when a seat is added.
 
-    Falsify: pin it to a line of the board's again; type 318; read the table's rendered rect
-    instead of its height, which brings the viewport into a number that is not in it.
+    AND IT PUTS THE TABLE BACK UNDER ITSELF EVERY TIME IT IS DRAWN. The board is redrawn far more
+    often than the table -- a press on a store, a question a card opens -- and any of those can
+    change its height. A board that left that to its callers would leave the table standing
+    where the old board ended.
+
+    Falsify: measure the table again to place the board; type 377; let a redraw of the board
+    leave the table where it was.
     """
     body = _draw_player_board(page)
     assert "top: px(playerBoardTop())" in body, (
-        "the board's top is not the measured foot of the table above it:\n%s" % body)
+        "the board's top is not the one function that says where it is:\n%s" % body)
     assert "GEO.column.boardY" not in body, "the board still stands on the building stack"
     where = _function(page, "playerBoardTop")
-    assert "GEO.column.tableY" in where and "offsetHeight" in where, (
-        "the board's top is not the table's start plus the table's own height:\n%s" % where)
-    assert "GEO.column.stackGap" in where, (
-        "the air under the table is typed rather than stated:\n%s" % where)
-    assert "318" not in body and "318" not in where, "the anchor is typed into the page"
+    assert "GEO.column.stackY" in where, (
+        "the board's top is not the line geometry states for the stack:\n%s" % where)
+    assert "offsetHeight" not in where and "seats" not in where, (
+        "the board is placed by measuring the seat table, which hangs from the board now -- "
+        "each would be waiting on the other:\n%s" % where)
+    assert "377" not in body and "377" not in where, "the anchor is typed into the page"
     assert "getBoundingClientRect" not in body and "getBoundingClientRect" not in where, (
         "the board reads a rendered rect, which brings the viewport into a board coordinate")
+
+    stub = "\n".join([
+        "var GEO = {column: {stackY: 377, stackGap: 16}};",
+        "var BOARD = null, TABLE = null;",
+        "var document = {getElementById: function(id){"
+        "  return id === 'mine' ? BOARD : id === 'seats' ? TABLE : null; }};",
+        "function px(v){ return v + 'px'; }",
+        _function(page, "playerBoardTop"),
+        _function(page, "seatTableTop"),
+        _function(page, "placeSeatTable"),
+        "function at(board, table){"
+        "  BOARD = board === null ? null : {offsetHeight: board};"
+        "  TABLE = table ? {style: {top: 'unplaced'}} : null;"
+        "  placeSeatTable();"
+        "  return {board: playerBoardTop(), table: seatTableTop(),"
+        "          moved: TABLE ? TABLE.style.top : null}; }",
+    ])
+    got = _node(stub, "({short: at(357, true), tall: at(380, true), none: at(null, true),"
+                      "  bare: at(357, false)})")
+    assert got["short"]["board"] == got["tall"]["board"] == got["none"]["board"] == 377, (
+        "the board's top moved with something: %s" % got)
+    assert got["short"]["table"] == 377 + 357 + 16, (
+        "the table is not one gap under a 357 board: %s" % got["short"])
+    assert got["tall"]["table"] == 377 + 380 + 16, (
+        "a taller board did not push the table down: %s" % got["tall"])
+    assert got["none"]["table"] == 377, (
+        "with no board drawn the table starts somewhere other than the stack's line: %s"
+        % got["none"])
+    assert got["short"]["moved"] == "750px" and got["tall"]["moved"] == "773px", (
+        "placing did not move the table that was standing: %s" % got)
+    assert got["bare"]["moved"] is None, "placing a table that is not there invented one"
+
+    # AND THE BOARD CALLS IT, LAST, so the height it measures is the height that was just drawn.
+    draw = _function(page, "drawPlayerBoard")
+    assert draw.rstrip().rstrip("}").rstrip().endswith("placeSeatTable();"), (
+        "drawPlayerBoard does not end by putting the seat table back under itself:\n%s"
+        % draw[-300:])
+
+
+def test_a_render_draws_the_board_before_the_table_that_hangs_from_it(page):
+    """Falsified by a table placed against a board that has not been drawn yet.
+
+    THE ORDER IS THE DEPENDENCY. The seat table's top is the board's foot, so wherever both are
+    drawn the board goes first; drawn the other way round the table would be placed against
+    whatever board was standing before -- the last seat looked at, or none.
+
+    Falsify: swap the two calls in the render or in the row's own press.
+    """
+    for first, second in re.findall(r"(draw(?:PlayerBoard|SeatTable))\(\);\s*\n\s*"
+                                    r"(draw(?:PlayerBoard|SeatTable))\(\);", page):
+        assert (first, second) == ("drawPlayerBoard", "drawSeatTable"), (
+            "the page draws %s and then %s, so the table is placed before the board it hangs "
+            "from is there" % (first, second))
+    assert len(re.findall(r"drawPlayerBoard\(\);\s*\n\s*drawSeatTable\(\);", page)) >= 2, (
+        "the render and the seat row's press no longer both draw the pair together")
 
 
 def _function(text, name):
@@ -1074,47 +1139,6 @@ def test_neither_one_line_fact_is_in_a_box(page):
         body = block[start:block.index("}", start)]
         assert "border:" not in body and "background:" not in body, (
             "%s draws a frame or a fill round one line of type: %s" % (name, body))
-
-
-def test_the_wordmark_is_centred_on_the_table_and_inked_in_its_grey(page):
-    """TWO THINGS ASKED FOR TOGETHER, AND THEY ARE ONE IDEA: the wordmark belongs to the column,
-    not to its left margin.
-
-    CENTRED, because the column holds three things and two of them span it -- a name on the left
-    margin reads as the start of a line that is not there. It still BEGINS from the column's own
-    inset, the same number the table and the player board are inset by, and is then centred in
-    what that inset leaves.
-
-    AND INKED IN THE SEAT TABLE'S OWN GREY, which is `--caption` and not a literal: the board's
-    palette note says two things using one colour is exactly when it stops being a literal, and
-    "the same gray as Piety in the seat table" is only sayable once the grey has a name. The
-    masking is what makes it exact -- a filter would land near it.
-
-    Falsify: stand it on the margin; centre it on the free column rather than on the table, which
-    is 16px out; ink it with a filter; ink it with a second grey that matches by eye.
-    """
-    # ---- THE FUNCTION AND NOT THE GAP BEFORE THE NEXT ONE. This used to slice from drawLogo to
-    # `function drawRound(){`, which was a boundary belonging to another feature entirely: the
-    # round counter was deleted when the round panel's title took the round over, and this guard
-    # stopped being able to find the code it reads. Matched braces have no neighbour to lose.
-    draw = _function(page, "drawLogo")
-    assert "GEO.column.inset" in draw, (
-        "the wordmark is centred on something other than the table's own width")
-    assert "(inner - w) / 2" in draw, "the wordmark is not centred in what the inset leaves"
-    # ASKED OF THE CODE AND NOT OF THE PROSE. The note beside this says the word "filtering",
-    # which is what the first version of this guard matched on.
-    code = "\n".join(line for line in draw.split("\n") if not line.strip().startswith("//"))
-    assert "filter:" not in code and "style.filter" not in code, (
-        "the wordmark is inked by filtering, which lands near the grey rather than on it")
-
-    block = page[page.index(":root{"):page.index("}", page.index(":root{"))]
-    assert "--caption:" in block, (
-        "the caption grey has no name, so the wordmark and the table match only by eye")
-    ink = page[page.index("#logoink{"):page.index("}", page.index("#logoink{"))]
-    assert "var(--caption)" in ink, "the wordmark is inked in a literal: %s" % ink
-    seats = page[page.index("#seats th{"):page.index("}", page.index("#seats th{"))]
-    assert "var(--caption)" in seats, (
-        "the seat table's headings no longer read the named grey, so the two can drift apart")
 
 
 def test_the_seat_swatches_are_off_the_panel_s_edge(page):

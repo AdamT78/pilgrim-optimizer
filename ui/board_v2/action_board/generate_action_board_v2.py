@@ -1718,7 +1718,6 @@ def build() -> tuple[str, list]:
     # its own box by the stylesheet, and trimming it would make a wide building and a tall one
     # the same height, which is the opposite of what the drawings are for.
     engravings, enotes = assets.bundled_engravings()
-    wordmark, wnotes = assets.bundled_logo()
     # AND ONE PICTURE PER SEASON, FOR THE PANEL TO STAND ON. None of them has to exist: a season
     # with nothing filed leaves the panel the ground it already had, and says so in a note.
     seasons, seanotes = assets.bundled_seasons()
@@ -1762,7 +1761,7 @@ def build() -> tuple[str, list]:
     names, nnotes = tithe_names()
     films, fnotes = bundled_films()
     notes += (snotes + xnotes + dnotes + cnotes + tnotes + nnotes + fnotes + mnotes
-              + enotes + wnotes + seanotes)
+              + enotes + seanotes)
     notes += kinotes + orbitnotes
 
     # THE BACKDROP IS NOT BUNDLED, because v2 does not draw it. It was the valley the ribbon of
@@ -1813,7 +1812,7 @@ def build() -> tuple[str, list]:
         "__DUTIES__": json.dumps(duties),
         "__CONTROLS__": json.dumps(assets.control_text()),
         "__IMAGES__": json.dumps({**art, **cold, **charcoal, **seals, **controls, **tithe,
-                                  **engravings, **wordmark, **seasons, **drawn_names}),
+                                  **engravings, **seasons, **drawn_names}),
         # AND THE FACE THE OTHER HALF OF THAT SWITCH SETS THEM IN. Not an image, so not in the
         # table above: it is a font, and the page declares it once in an @font-face.
         "__NAMEFACE__": assets.names_face(),
