@@ -1401,15 +1401,20 @@ LIVE_PHASE = "action"
 # "am I sowing" in several places, and copies of the string "sow" are copies to get wrong.
 SOW_PHASE = "sow"
 
-# AND THE THREE FACTS, NAMED FOR THE PANEL. The phases above are where the board's presses go;
-# these are the three moments the buildings go by, which a player has to know to tell why a
-# card's bolt or hire mark has gone grey. Dormitory and Inquisition act at the beginning, and
-# the Kogge and the Cloisters have to be hired there; whatever boosts an action is hired before
-# the action is chosen; the Library acts at the end. The panel lists the three while a turn is
-# played and marks the one the turn stands in -- see drawTurnSteps and turnStepNow on the page.
+# AND THE TURN'S FOUR STEPS, NAMED FOR THE PANEL. The phases above are where the board's presses
+# go; these are the moments the buildings go by, which a player has to know to tell why a card's
+# bolt or hire mark has gone grey. The panel lists the four while a turn is played and marks the
+# one the turn stands in -- see drawTurnSteps and turnStepNow on the page.
+#
+# EACH HIRE WINDOW BELONGS TO EXACTLY ONE STEP, WHICH IS WHY THERE ARE FOUR. Dormitory and
+# Inquisition act at the beginning, and the Kogge and the Cloisters have to be hired there.
+# While the Acolytes are being sown nothing can be hired at all. Once the last one is down,
+# whatever boosts an action is hired before the action is selected. The Library acts at the
+# end. There were three steps at first, with the sow and the selection as one, and that one
+# step held both the stretch where no building can be hired and the stretch where most can.
 #
 # THE END BEGINS WHEN THE ACTION IS CONFIRMED, NOT WHEN IT IS PICKED. A Duty Action or a Tithe
-# chosen and not yet confirmed is still the second step; the third is the turn with its action
+# selected and not yet confirmed is still Action Selection; the end is the turn with its action
 # taken and only its end left to confirm.
 #
 # EACH SENTENCE SAYS WHEN ITS STEP IS AND NOT WHAT MAY BE DONE IN IT. The status line already
@@ -1419,7 +1424,8 @@ SOW_PHASE = "sow"
 # THE KEYS ARE THE ORDER, AND check() HOLDS THEM. The page marks a step by its position.
 TURN_STEPS = (
     ("beginning", "Beginning of turn", "Before the Acolytes are picked up"),
-    ("sow_and_action", "Sow & Action Selection", "Sow, then a Duty Action or a Tithe"),
+    ("sow", "Sow", "Pick up Acolytes and sow"),
+    ("action_selection", "Action Selection", "Select a Duty Action or a Tithe"),
     ("end", "End of turn", "After the action is confirmed"),
 )
 
@@ -2080,7 +2086,7 @@ def as_dict() -> dict:
         # THE COLUMN'S TWO NUMBERS, AND NOT A RECT. See COLUMN: the width is the stage's less
         # the module's and the page measures it.
         "column": dict(COLUMN),
-        # THE THREE STEPS OF A TURN, IN THE ORDER THEY ARE PLAYED. See TURN_STEPS.
+        # THE FOUR STEPS OF A TURN, IN THE ORDER THEY ARE PLAYED. See TURN_STEPS.
         "turnSteps": [{"key": key, "name": name, "line": line}
                       for key, name, line in TURN_STEPS],
         # THE BUILDINGS FRAME, PUBLISHED NOW THAT IT IS DRAWN. It goes in with the drawing and
@@ -2368,10 +2374,11 @@ def check() -> list:
         bad.append("the column insets its contents by %d where the buildings are %d from the "
                    "right, so the board's two sides are on two margins"
                    % (COLUMN["inset"], right_margin))
-    # ---- AND A TURN HAS THREE STEPS, EACH WITH A NAME AND A SENTENCE. The page marks one of them
+    # ---- AND A TURN HAS FOUR STEPS, EACH WITH A NAME AND A SENTENCE. The page marks one of them
     # by its place in this list, so a step added here without a fact to mark it by would be a
     # heading nothing ever reaches.
-    if [key for key, _name, _line in TURN_STEPS] != ["beginning", "sow_and_action", "end"]:
+    if [key for key, _name, _line in TURN_STEPS] != ["beginning", "sow", "action_selection",
+                                                     "end"]:
         bad.append("the turn's steps are %s, and the page marks them by position"
                    % [key for key, _name, _line in TURN_STEPS])
     for key, name, line in TURN_STEPS:

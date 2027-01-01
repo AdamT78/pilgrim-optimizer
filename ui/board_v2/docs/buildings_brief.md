@@ -1079,7 +1079,7 @@ measured in the engine on that day unless it says otherwise.
   figure with its robe at 66%, and is to be exchanged for a better-looking acolyte of its own.
 - **A card says nothing about a hire moment that has gone, or has not come.** It prints its
   price over a grey mark. Waits for the building cards to be redesigned. Since 1 January 2027
-  the round panel lists the turn's three steps while a round is played and marks the one the
+  the round panel lists the turn's four steps while a round is played and marks the one the
   turn stands in, which says which moment it is but still not on the card.
 - **A building paid for and not used** has no line saying so -- with one case closed on
   1 January 2027: the card of a hired Dormitory or Inquisition that the sow has shut read
