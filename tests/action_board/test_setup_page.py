@@ -391,6 +391,9 @@ def test_a_builder_takes_its_own_last_output_down_before_it_runs():
     "Round: 14" on the status line, and the round panel's title says which round it is now. The
     history above is left as it happened: the doubling this guard exists for is what a second
     round line looked like.
+
+    AND drawLogo IS NOT IN IT BECAUSE THE BOARD DRAWS NO WORDMARK ANY MORE. It was taken off when
+    the seat table moved under the player board; see test_the_board_draws_no_wordmark.
     """
     tmpl = BOARD_TMPL.read_text(encoding="utf-8")
     owns = {
@@ -398,7 +401,6 @@ def test_a_builder_takes_its_own_last_output_down_before_it_runs():
         "drawArt": [".art"],
         "drawMarks": ["#controls"],
         "drawRoundPanel": ["#roundpanel"],
-        "drawLogo": ["#logo"],
     }
     for name, selectors in owns.items():
         at = tmpl.index("function %s(" % name)

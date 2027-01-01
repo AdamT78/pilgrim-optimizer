@@ -121,8 +121,8 @@ right-hand column is placed one gap inside the canvas, the wheel's area is measu
 and the duty row follows. That is why the top-left of the canvas is empty board, and section 8
 says what went there.
 
-**The spare 639 is the player boards' and is no longer only theirs.** The wordmark now occupies
-its top-left 248 × 80. Where the player boards go is still not settled; section 13 still leaves
+**The spare 639 is the player boards' and is no longer only theirs.** The wordmark occupied its
+top-left 248 × 80 when this was written, and was taken off the board on 1 January 2027. Where the player boards go is still not settled; section 13 still leaves
 them homeless, and the name is one more thing they will have to be placed around.
 
 ---
@@ -280,7 +280,8 @@ carry now:
   **ship's**, walked by the recorder with the engine's own two ship functions — `timing.json`'s
   `rounds_per_season` is the legacy cadence and would have been wrong by two at the recording's
   own position.
-- **The wordmark** is in the top-left corner of the canvas, 80 tall, inset by the same margin the
+- **The wordmark** (no longer drawn on this board since 1 January 2027; this is how it stood)
+  is in the top-left corner of the canvas, 80 tall, inset by the same margin the
   right-hand column keeps from the other edge. Not the module's corner — the module's left edge is
   639 inside the canvas, and a name there sits in the middle of the table.
 
@@ -1077,7 +1078,9 @@ measured in the engine on that day unless it says otherwise.
 - **The Customs House's darker acolyte is a temporary representation.** It is the ordinary
   figure with its robe at 66%, and is to be exchanged for a better-looking acolyte of its own.
 - **A card says nothing about a hire moment that has gone, or has not come.** It prints its
-  price over a grey mark. Waits for the building cards to be redesigned.
+  price over a grey mark. Waits for the building cards to be redesigned. Since 1 January 2027
+  the round panel lists the turn's three steps while a round is played and marks the one the
+  turn stands in, which says which moment it is but still not on the card.
 - **A building paid for and not used** has no line saying so -- with one case closed on
   1 January 2027: the card of a hired Dormitory or Inquisition that the sow has shut read
   "Hired for this turn — free to use" over its grey bolt, and reads "Hired for this turn — not

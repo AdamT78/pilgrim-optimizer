@@ -225,8 +225,8 @@ Only the x and the width of the two panels in the free column are measured, beca
 room is depends on which canvas the module was dropped into -- a build input `geometry.py` never
 sees. `freeColumnWidth()` is the one place that subtraction happens; five things read it.
 
-**Caveats worth knowing.** The seat table grows upward as seats are added, and at four seats it
-clears the wordmark by five pixels. The layouts have been measured at two, three and four seats;
+**Caveats worth knowing.** The player board stands under the round panel and the seat table hangs
+under the board, growing downward as seats are added. No wordmark is drawn on this board. The layouts have been measured at two, three and four seats;
 the build refuses a fifth, and the Alms track's disc row is sized for exactly four. Pressing a row
 in the seat table draws that seat's player board, and the board's header says whether you are
 looking or playing.

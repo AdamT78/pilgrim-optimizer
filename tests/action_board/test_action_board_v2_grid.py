@@ -11457,126 +11457,413 @@ def test_the_wheel_is_centred_on_the_gap_between_the_two_cards(geo, tmpl):
         % (wleft, left_column_end))
 
 
-def test_the_wordmark_stands_in_the_canvas_corner_and_not_the_modules(tmpl, geo):
-    """THE NAME BELONGS TO THE TABLE, NOT TO THIS BOX, AND THAT IS THE WHOLE CORRECTION.
+def test_the_board_draws_no_wordmark(tmpl, gen):
+    """Falsified by the game's name coming back to the foot of the free column.
 
-    The module is 1400 wide and is one thing standing on a canvas of 2039, with the extra 639
-    kept to the LEFT of it for the player boards. A name at `left: 16` is therefore 16 inside
-    the MODULE and 655 inside the canvas -- the middle of the table with a column of empty board
-    beside it, which is where this first went and what came back as a screenshot with an arrow
-    on it. Subtracting the free column puts it where the canvas begins.
+    IT WAS PARKED THERE AND IT WAS IN THE WAY. The name stood at the foot of the column beside
+    the board, under the player board, on a note saying it was waiting to move somewhere better.
+    The seat table hangs under the player board now and grows down into that room, so the name
+    was taken off the board. The setup page still draws it and keeps the record of the drawing.
 
-    #board NO LONGER CROPS, WHICH IS WHAT MAKES A NEGATIVE LEFT LEGAL. The overflow came off
-    when the wheel was centred on the gap between the two duty cards and began overhanging the
-    module on purpose; drawGrid's own counter treats that column as fair ground by exactly this
-    measurement. The name is the second thing to use it and the first to use all of it.
+    ALL OF IT, NOT THE CALL. A builder nobody calls, a picture inlined for nothing to show and a
+    box in geometry that nothing draws are each a way for it to be half here: the page would
+    carry the bytes, or the check would go looking for a rect that is not on the board.
 
-    AND IT CARRIES NO WIDTH, ANYWHERE. geometry publishes the height -- 80, which is what was
-    asked for -- and the browser takes the width from the drawing's aspect. The constraint moved
-    with the logo: against the first duty card the WIDTH was what ran out, and in the free column
-    nothing does, so the chosen number is the one you can see. The 248 it comes to is in no file.
-
-    THE NAME IS A DRAWING AND NOT A SHAPE TO BE INKED, which is the opposite of an engraving. An
-    engraving is a mask with a colour behind it because one file has to serve the market's amber,
-    four owners' hues and a slate. A wordmark has one colour of its own and always will.
-
-    Falsify: drop the free-column subtraction; draw it as a mask; give it a width in any of the
-    three places; let it answer the pointer; make it taller than the column has room for.
+    Falsify: call a drawLogo; leave the picture in the page's images; publish its box.
     """
-    d = geo.as_dict()
-    assert "logo" in d and set(d["logo"]) == {"x", "height"}, (
-        "the wordmark's box publishes something other than its inset and its height, so a width "
-        "exists somewhere it can go stale: %s" % d.get("logo"))
-    assert not geo.check(), "geometry complains: %s" % geo.check()
-    # THE SAME MARGIN AT BOTH ENDS -- geometry's own claim, re-asked because check()'s
-    # complaints are a list nobody reads unless a guard does.
-    assert d["logo"]["x"] == d["canvas"]["width"] - (d["canvas"]["width"] - d["gap"]), (
-        "the wordmark's margin is not the one the right-hand column keeps")
-
-    draw = _code(_function(tmpl, "drawLogo"))
-    assert 'el("img", "blogo"' in draw, (
-        "the wordmark is not drawn as a picture, so it is either a mask to be inked or a "
-        "background nothing can measure:\n%s" % draw)
-    # THE MEASUREMENT HAS ONE HOME NOW. This read `stageBox()` and `GEO.canvas.width` while the
-    # expression was written out here; four things stand in that column and they share
-    # freeColumnWidth(), which test_the_free_column_is_measured_in_one_place holds to being the
-    # only place the subtraction happens. So naming the helper is the same claim, not a looser
-    # one -- the helper cannot be anything else.
-    assert "freeColumnWidth()" in draw, (
-        "the wordmark does not subtract the canvas's free column, so it stands 639 inside the "
-        "table rather than at its edge:\n%s" % draw)
-    assert "GEO.logo.x - free" in draw, (
-        "the inset is not measured from the canvas's own edge:\n%s" % draw)
-    assert ("GEO.logo.height" in draw and "GEO.canvas.height" in draw
-            and "GEO.gap" in draw), (
-        "the wordmark is sized or placed from something other than what is published for it, so "
-        "it stands at the column's foot only by luck:\n%s" % draw)
-    # A WIDTH MAY COME FROM THE PICTURE AND FROM NOWHERE ELSE. This used to refuse any `width:`
-    # at all, which was the same claim while the wordmark was one <img> that sized itself. It is
-    # two boxes now -- the picture, which still measures itself, and the ink masked by it, which
-    # has to be given the size the picture turned out to be. So what is refused is a width that
-    # does not come from naturalWidth: a number from geometry or a literal would be the second
-    # opinion this always existed to catch.
-    from_picture = {name for name, value
-                    in re.findall(r"var\s+(\w+)\s*=\s*([^;]*naturalWidth[^;]*);", draw)}
-    for setting in re.findall(r"width:\s*px\(([^)]*)\)", draw):
-        assert setting.strip() in from_picture or "naturalWidth" in setting, (
-            "the wordmark is given a width of %r, which is not the picture's own: the only "
-            "names taken from it here are %s\n%s"
-            % (setting.strip(), sorted(from_picture) or "none", draw))
-    assert "naturalWidth" in draw and "naturalHeight" in draw, (
-        "the wordmark no longer takes its shape from the picture:\n%s" % draw)
-    assert 'e.alt = "Pilgrim"' in draw, "the name is a picture with no name on it"
-
-    rule = _rule(tmpl, ".blogo")
-    assert rule.get("width") == "auto", (
-        "the wordmark's rule names a width rather than taking the drawing's: %s" % rule)
-    assert "height" not in rule, (
-        "the wordmark's height is in the stylesheet as well as in geometry: %s" % rule)
-    assert rule.get("pointer-events") == "none", (
-        "the name answers the pointer, though nothing about it is a choice: %s" % rule)
-    # THE PICTURE IS NOT INKED; THE BOX BESIDE IT IS. The artwork is one tan colour with an
-    # alpha channel and is used as a mask over a flat fill, because a filter would land NEAR the
-    # seat table's grey and a mask lands ON it. This rule used to refuse a mask outright, which
-    # was right while nothing re-inked the name; what it was guarding against is an accidental
-    # re-ink, so what it asks now is that the one deliberate one uses the board's NAMED grey --
-    # a literal here would be the second nearly-identical grey the palette's own note warns of.
-    assert "mask" not in str(rule), (
-        "the picture itself is masked; the ink is a box of its own: %s" % rule)
-    ink = _rule(tmpl, "#logoink")
-    assert ink.get("mask-size") == "100% 100%", (
-        "the ink is not stretched to the box the picture measured, so its shape is a guess: %s"
-        % ink)
-    # THE MASK'S SOURCE IS SET IN THE DRAWING AND NOT IN THE STYLESHEET, because it is the same
-    # data URI the picture is given -- one source for both, so the ink cannot be masked by a
-    # different file than the one that sized it.
-    assert "maskImage" in draw and 'url(" + src + ")' in draw, (
-        "the ink is masked by something other than the picture's own source:\n%s" % draw)
-    assert ink.get("background") == "var(--caption)", (
-        "the wordmark is inked in %r rather than the board's own caption grey, which is the "
-        "colour it was asked to match" % ink.get("background"))
-
-    # ---- AND EVERY CANVAS THE GAME IS PLAYED ON HAS ROOM FOR IT, asked of the real list
-    # because geometry never sees it -- the canvases are a build input, which is exactly why the
-    # fit cannot be asserted in check().
-    #
-    # MEASURED AT THE DRAWN SIZE, from the file rather than from a number: the width is the
-    # drawing's and this is the one place that may know it.
-    from PIL import Image
-    cuts = sorted((ROOT / "ui" / "board_v2" / "logo").glob("pilgrim_logo_v*"))
-    assert cuts, "there is no wordmark on disk"
-    w, h = Image.open(cuts[-1]).size
-    drawn = d["logo"]["height"] * w / h
-    for canvas in _canvas_check().canvases():
-        free = canvas["w"] - d["canvas"]["width"]
-        assert free >= d["logo"]["x"] + drawn + d["gap"], (
-            "on the %d x %d canvas the free column is %d and the wordmark needs %d with its own "
-            "margin and a gap before the module -- so the name would run under the board"
-            % (canvas["w"], canvas["h"], free, d["logo"]["x"] + drawn + d["gap"]))
+    assert "function drawLogo(" not in tmpl and "drawLogo();" not in tmpl, (
+        "the board still builds a wordmark")
+    assert 'IMAGES["logo"]' not in tmpl and "GEO.logo" not in tmpl, (
+        "the page still reads a wordmark's picture or its box")
+    css = re.sub(r"/\*.*?\*/", "", tmpl[:tmpl.index("</style>")], flags=re.S)
+    assert ".blogo" not in css and "#logoink" not in css, (
+        "the stylesheet still dresses a wordmark nothing draws")
+    assert "logo" not in gen.G.as_dict(), (
+        "geometry still publishes the wordmark's box: %s" % gen.G.as_dict().get("logo"))
+    build = pathlib.Path(gen.__file__).read_text(encoding="utf-8")
+    assert "bundled_logo" not in build, (
+        "the generator still inlines the wordmark, so the page carries a picture it never shows")
 
 
+def _panel_rules(tmpl: str) -> dict:
+    """Every rule the round panel's stylesheet states, as {selector: {property: value}}.
 
-@needs_node
+    THE PANEL'S OWN, BY ITS PREFIX. Every class this panel draws with begins `rp`, which is what
+    lets a guard ask about "the panel's type" without a list of names to fall out of date.
+    """
+    css = re.sub(r"/\*.*?\*/", "", tmpl[:tmpl.index("</style>")], flags=re.S)
+    rules = {}
+    for selectors, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
+        for selector in selectors.split(","):
+            selector = selector.strip()
+            if not re.search(r"(?:^|[\s>])\.rp[a-z]", selector):
+                continue
+            into = rules.setdefault(selector, {})
+            for d in body.split(";"):
+                if ":" in d:
+                    k, v = d.split(":", 1)
+                    into[k.strip()] = v.strip()
+    return rules
+
+
+def _px(value: str) -> float:
+    assert value.endswith("px"), "%r is not a length in pixels" % value
+    return float(value[:-2])
+
+
+def test_the_panel_writes_at_two_sizes_and_both_are_the_boards(tmpl):
+    """Falsified by a third size, or by either of the two drifting off the board's own.
+
+    THE PANEL HAD FOUR SIZES OF ITS OWN -- 11, 12, 13 and 15 -- and none of them appears anywhere
+    else on the board. They were not chosen; they were what fitted a panel that could not grow.
+    It is set now at the two sizes the rest of the board reads in: 17.5, which is a player's
+    name on their board and a building's in the stacks, and 14, which is every label on a player
+    board and the line under a building's name.
+
+    HELD AGAINST THE PLAYER BOARD'S RULES AND NOT AGAINST TWO NUMBERS TYPED HERE, so that a
+    board whose type moves takes the panel's with it or fails saying they have parted.
+
+    Falsify: set any line of the panel at a size of its own; change the player board's name or
+    label size and leave the panel behind.
+    """
+    rules = _panel_rules(tmpl)
+    sizes = {}
+    for selector, body in rules.items():
+        if "font-size" in body:
+            sizes.setdefault(body["font-size"], []).append(selector)
+        if "font" in body:
+            found = re.search(r"([\d.]+px)", body["font"])
+            assert found, "%s sets a font with no size in it: %s" % (selector, body["font"])
+            sizes.setdefault(found.group(1), []).append(selector)
+    name = re.search(r"#mine \.pm-nm\{font:600 ([\d.]+px)/", tmpl)
+    label = re.search(r"#mine \.pm-lab\{font:([\d.]+px)/", tmpl)
+    assert name and label, "the player board's name and label no longer state their sizes"
+    assert set(sizes) == {name.group(1), label.group(1)}, (
+        "the panel writes at %s and the player board's name and labels are %s and %s"
+        % ({k: sorted(v) for k, v in sizes.items()}, name.group(1), label.group(1)))
+    # AND WHICH IS WHICH. The words a player reads are the name's size; the headings over them
+    # and the presses under them are the label's.
+    for selector in (".rptitle", ".rpwhen", ".rpbline", ".rpbask", ".rpfwho", ".rpnil"):
+        assert rules[selector]["font-size"] == name.group(1), (
+            "%s is set at %s" % (selector, rules[selector]["font-size"]))
+    for selector in (".rpbhead", ".rpfhead", ".rpwho", ".rpasks button"):
+        assert rules[selector]["font-size"] == label.group(1), (
+            "%s is set at %s" % (selector, rules[selector]["font-size"]))
+
+
+def test_every_line_the_record_draws_has_a_stated_height(tmpl):
+    """Falsified by a line box left to the face, which is a line box that differs by machine.
+
+    THIS IS HOW THE RECORD WENT OVER THE EDGE, TWICE. A line whose height is `normal` is as tall
+    as the font says, and the same page in the same window came out taller on macOS than in the
+    browser it was measured in -- so a record that fitted with a pixel to spare put its fifth
+    block, and the only thing there was to press, outside the panel. Stated in pixels, the depth
+    of a record is a sum and not a measurement.
+
+    AND THE ROOM A BLOCK KEEPS IS MADE OF THE SAME TWO NUMBERS. A block is never shorter than
+    its heading and one line for each part it has, which is what stops a heading moving when a
+    step says one line in one round and two in the next -- so the heading's height and the
+    line's are read off the rules that draw them, not typed a second time.
+
+    Falsify: give any of these a line-height that is a multiple, or none; change a line's height
+    and leave the block's room behind.
+    """
+    rules = _panel_rules(tmpl)
+    for selector in (".rptitle", ".rpwhen", ".rpbhead", ".rpbline", ".rpbask", ".rpwho",
+                     ".rpfhead", ".rpfwho", ".rpnil", ".rpasks button", ".rpskip", ".rpsoon"):
+        assert "line-height" in rules[selector], (
+            "%s states no line height, so the face decides how tall it is" % selector)
+        assert re.fullmatch(r"[\d.]+px", rules[selector]["line-height"]), (
+            "%s is %s tall, which is a multiple of a size and not a height"
+            % (selector, rules[selector]["line-height"]))
+    room = re.fullmatch(r"calc\(([\d.]+)px \+ var\(--lines, 1\) \* ([\d.]+)px\)",
+                        rules[".rpblock"]["min-height"])
+    assert room, "a block's least height is %r" % rules[".rpblock"].get("min-height")
+    assert float(room.group(1)) == _px(rules[".rpbhead"]["line-height"]), (
+        "a block keeps %s for its heading and the heading is %s tall"
+        % (room.group(1), rules[".rpbhead"]["line-height"]))
+    assert float(room.group(2)) == _px(rules[".rpbline"]["line-height"]), (
+        "a block keeps %s a line and a line is %s tall"
+        % (room.group(2), rules[".rpbline"]["line-height"]))
+    assert rules[".rpblock"]["flex"] == "0 0 auto", (
+        "a block may be squeezed by its column, which cuts its last line off rather than "
+        "letting the column say it is full: flex is %r" % rules[".rpblock"].get("flex"))
+
+
+def test_the_fullest_record_fits_the_panel_by_arithmetic(tmpl, gen):
+    """Falsified by a panel one text line shorter, or by any line in it one pixel taller.
+
+    THE BROWSER'S GUARD CANNOT RUN WHERE THIS IS MERGED. Whether the record fits is measured by
+    tests/test_the_round_panel_never_clips_a_press.py, which lays the page out in a real browser
+    -- and CI has none, so it is skipped there. Every height in the record is stated now, which
+    makes the same question a sum, and a sum can be asked anywhere.
+
+    THE THREE DEEPEST COLUMNS THERE ARE. On the right, under the Merchant's two lines: a
+    Confession Box resolved, the marker awarded, the seat asked and one row of seats to press --
+    or the Box still asking, with its question, its answers and its clock. On the left: a season
+    end, where Season End says two lines. Each has to leave a whole text line over, because one
+    line wrapping on a machine whose letters come out a shade wider is the failure this panel
+    has shipped before.
+
+    Falsify: make the panel shorter; add a line to any block; make the answers taller; take the
+    seats' row back to two rows.
+    """
+    rules = _panel_rules(tmpl)
+    tall = lambda selector: _px(rules[selector]["line-height"])
+    pad = [_px(v) for v in rules[".rpanel"]["padding"].split()]
+    inner = (gen.G.as_dict()["panel"]["height"] - pad[0] - pad[2]
+             - _px(rules[".rphead"]["height"]) - _px(rules[".rpanel"]["gap"]))
+    gap = _px(rules[".rpcol"]["gap"])
+    head, line = tall(".rpbhead"), tall(".rpbline")
+    seat_line = _px(rules[".rpwho"]["padding-top"]) + tall(".rpwho")
+    press_pad = [_px(v) for v in rules[".rpasks button"]["padding"].split()]
+    assert "1px solid" in rules[".rpasks button"]["border"], rules[".rpasks button"]["border"]
+    press = tall(".rpasks button") + 2 * press_pad[0] + 2
+    answers = _px(rules[".rpasks"]["padding-top"]) + press
+    clock = _px(rules[".rpboxclock"]["margin-top"]) + _px(rules[".rpboxclock"]["height"])
+    merchant = head + 2 * line
+    deepest = {
+        "the seats asked after a Box": merchant + gap + head + 2 * line + seat_line + answers,
+        "the Box asking": merchant + gap + head + seat_line + tall(".rpbask") + answers + clock,
+        "a season end": 3 * head + 4 * line + 2 * gap,
+    }
+    for name, depth in deepest.items():
+        assert inner - depth >= line, (
+            "%s is %g deep in a record %g tall, which leaves %g -- less than the %g one more "
+            "line of text would need" % (name, depth, inner, inner - depth, line))
+    # AND THE ROW OF SEATS IS ONE ROW, which the sum above takes for granted.
+    seats = rules['.rpcol[data-column="1"] .rpasks.seats']
+    assert seats.get("display") == "grid" and seats.get("grid-template-columns") == "repeat(4,1fr)", (
+        "the seats' answers are not four equal cells on one row, so a full table wraps to a "
+        "second row the sum does not count: %s" % seats)
+
+
+def test_a_step_keeps_the_room_its_fullest_reading_needs(tmpl):
+    """Falsified by a heading that moves down a line in the round a season ends.
+
+    A BLOCK DRAWS ONE LINE FOR EACH PART THAT SPOKE. Season End has two parts -- the Alms leader
+    and the neutral groups -- and says one quiet line in an ordinary round and two when a
+    season ends. Drawn at its natural height the block grew by a line and every heading under it
+    moved, which is the panel rearranging itself between one round and the next.
+
+    SO THE BLOCK IS TOLD HOW MANY LINES IT CAN EVER SAY, and the stylesheet keeps that much room
+    whether they were said or not. It is the count of the step's PARTS and not of the lines
+    drawn this time -- the second is the number that changes.
+
+    Falsify: count the lines drawn; set nothing; keep room for one line whatever the step.
+    """
+    pre = _record_prelude(tmpl) + "\n" + "\n".join([
+        "function room(step){ var rec = {kids: []}; drawRoundBlock(rec, step, 0);"
+        "  return rec.kids[0].vars['--lines']; }",
+    ])
+    season = {"n": 3, "name": "Season End", "state": "done"}
+    got = _node(pre, """({
+      quiet: room(%s), spoke: room(%s), one: room(%s), none: room(%s)
+    })""" % (
+        json.dumps(dict(season, parts=[{"key": "alms_season_end", "spoke": False, "who": None},
+                                       {"key": "dummy_season_move", "spoke": False, "who": None}])),
+        json.dumps(dict(season, parts=[{"key": "alms_season_end", "spoke": True, "who": "player_one"},
+                                       {"key": "dummy_season_move", "spoke": True, "who": None}])),
+        json.dumps({"n": 2, "name": "Ship", "state": "done",
+                    "parts": [{"key": "round_advance", "spoke": True, "who": None}]}),
+        json.dumps({"n": 2, "name": "Ship", "state": "ahead", "parts": []})))
+    assert got["quiet"] == got["spoke"] == "2", (
+        "Season End keeps room for %s lines in an ordinary round and %s when a season ends, "
+        "so the Merchant's heading is in two places" % (got["quiet"], got["spoke"]))
+    assert got["one"] == "1", "a step with one part keeps room for %s lines" % got["one"]
+    assert got["none"] == "1", (
+        "a step with no parts still says one line -- that it is to come -- and keeps room "
+        "for %s" % got["none"])
+
+
+def test_the_opening_gives_each_of_its_two_steps_a_column(tmpl):
+    """Falsified by Setup Sow standing under Start Player's buttons, with half the panel empty.
+
+    THE SPLIT IS A RULE -- three steps left, two right -- and the opening has only two. By the
+    rule both stood in the left column, the second under the first one's answers, so it moved up
+    when the answers went; and the right half of the panel stood empty beside them.
+
+    A RECORD WITH NO MORE STEPS THAN COLUMNS GIVES EACH ITS OWN. The round end's five are
+    untouched: the split there is what keeps the Merchant at the head of the second column.
+
+    Falsify: send the opening's second step to the first column; move the round end's split.
+    """
+    pre = "\n".join([
+        "var STEPS = [];",
+        "function roundEndSteps(){ return STEPS; }",
+        "var RECORD_COLUMNS = %s;" % _decl_tmpl("RECORD_COLUMNS"),
+        _function(tmpl, "recordColumnFor"),
+        "function split(n){ STEPS = []; for (var i = 0; i < n; i++) STEPS.push({});"
+        "  return STEPS.map(function(_, i){ return recordColumnFor(i); }); }",
+    ])
+    got = _node(pre, "({five: split(5), two: split(2), one: split(1), three: split(3)})")
+    assert got["five"] == [0, 0, 0, 1, 1], (
+        "the round end's five are split %s, and the Merchant heads the second column"
+        % got["five"])
+    assert got["two"] == [0, 1], (
+        "the opening's two steps stand in columns %s, so one of them is under the other"
+        % got["two"])
+    assert got["one"] == [0], got["one"]
+    assert got["three"] == [0, 0, 0], (
+        "a record of three is split %s; only a record that fits one step to a column is "
+        "spread across them" % got["three"])
+
+
+def test_the_seats_row_of_answers_says_it_is_the_seats(tmpl):
+    """Falsified by the Confession Box's answers laid out as four equal cells.
+
+    "WHO STARTS THE NEXT ROUND" OFFERS ONE PRESS PER SEAT, and four of them at their own widths
+    do not fit the column -- the fourth wrapped to a second row and took the record past the
+    panel's foot at a full table. They are four equal cells now, always one row.
+
+    THE BOX'S ANSWERS ARE NOT. "Decline" and "Hire from the Market · 1 silver" are sentences of
+    different lengths, and a quarter of the column each would wrap the long one onto three
+    lines. So the row is marked by WHICH question it answers, not by how many answers it has.
+
+    Falsify: mark every row; mark by the number of answers; drop the mark.
+    """
+    pre = _record_prelude(tmpl) + "\n" + "\n".join([
+        "function row(step){ var rec = {kids: []}; drawRoundBlock(rec, step, 0);"
+        "  var found = rec.kids[0].kids.filter(function(k){ return /rpasks/.test(k.cls); })[0];"
+        "  return found ? {cls: found.cls, presses: found.kids.length} : null; }",
+    ])
+    seats = [{"type": "StartPlayerSelectionAction", "decision_id": "sp:%d" % i,
+              "fields": {"chosen_start_player": i}} for i in range(2)]
+    box = [{"type": "StartPlayerConfessionBoxAction", "decision_id": "d",
+            "fields": {"use": False, "source": None}},
+           {"type": "StartPlayerConfessionBoxAction", "decision_id": "m",
+            "fields": {"use": True, "source": "market"}},
+           {"type": "StartPlayerConfessionBoxAction", "decision_id": "o",
+            "fields": {"use": True, "source": 2}}]
+    got = _node(pre, """({
+      seats: (asked(1, %s, null), row(%s)),
+      box: (asked(1, %s, {id: 'confession_box', hireCost: 1, hireResource: 'silver'}), row(%s))
+    })""" % (
+        json.dumps(seats),
+        json.dumps({"n": 5, "name": "Start Player", "state": "live", "parts": [
+            {"key": "start_player_selection", "spoke": False, "asking": True, "who": None}]}),
+        json.dumps(box),
+        json.dumps({"n": 5, "name": "Start Player", "state": "live", "parts": [
+            {"key": "confession_boxes", "spoke": False, "asking": True, "who": None}]})))
+    assert got["seats"] and got["seats"]["cls"].split() == ["rpasks", "seats"], (
+        "the seats' row is drawn as %r, so it is laid out at each press's own width and a "
+        "full table wraps" % (got["seats"] and got["seats"]["cls"]))
+    assert got["seats"]["presses"] == 2, got["seats"]
+    assert got["box"] and got["box"]["cls"].split() == ["rpasks"], (
+        "the Box's three answers are drawn as %r -- four equal cells would wrap "
+        "\"Hire from the Market\" onto three lines" % (got["box"] and got["box"]["cls"]))
+    assert got["box"]["presses"] == 3, got["box"]
+
+
+def test_the_panel_lists_the_turns_three_steps_and_marks_the_one_it_stands_in(tmpl, gen):
+    """Falsified by a turn step marked at the wrong moment, or by no step marked at all.
+
+    THE BUILDINGS GO BY THREE MOMENTS AND THE BOARD NEVER SAID WHICH ONE IT WAS. Dormitory and
+    Inquisition act before an Acolyte is lifted and the Kogge and Cloisters are hired there;
+    whatever boosts an action is hired before the action is chosen; the Library acts after. A
+    bolt or a hire mark going grey was how a player learned a moment had passed, with nothing
+    on the board to say which.
+
+    THE SAME FACTS THE WINDOWS CLOSE ON, IN ORDER. The beginning lasts until the first lift; the
+    sow and the choice of an action are one step; the end is the turn with its action chosen,
+    which a turn resolved by hand says as `committable()` and a served turn as LIVE_END. Between
+    turns -- a round end being answered -- no step is marked, because nobody's turn is running.
+
+    AND IT IS DRESSED AS THE ROUND END'S STEPS ARE, with the record's own classes: live for the
+    step the turn stands in, quiet for the ones behind it, ahead for the ones to come.
+
+    Falsify: mark the end before an action is chosen; let a hand in the air count as the
+    beginning; mark a step during a round end; write the names into the page.
+    """
+    steps = gen.G.as_dict()["turnSteps"]
+    assert [step["name"] for step in steps] == [
+        "Beginning of turn", "Sow & Action Selection", "End of turn"], steps
+    assert [step["line"] for step in steps] == [
+        "Before the Acolytes are picked up", "Sow, then a Duty Action or a Tithe",
+        "After the action is chosen"], steps
+    pre = "\n".join([
+        "var GEO = %s;" % json.dumps({"turnSteps": steps}),
+        "var BETWEEN = null, LIVE_END = false, CHOSEN = false, S = {lifted: false, hand: []};",
+        "function committable(){ return CHOSEN; }",
+        "function el(tag, cls, css, parent){"
+        " var node = {tag: tag, cls: cls || '', kids: [], text: '', dataset: {}};"
+        " Object.defineProperty(node, 'textContent',"
+        "   {set: function(v){ node.text = String(v); }, get: function(){ return node.text; }});"
+        " if (parent) parent.kids.push(node);"
+        " return node; }",
+        _function(tmpl, "turnStepNow"),
+        _function(tmpl, "drawTurnSteps"),
+        "function at(between, lifted, hand, chosen, liveEnd){"
+        "  BETWEEN = between ? {seat: 0} : null; S = {lifted: lifted, hand: hand ? [1] : []};"
+        "  CHOSEN = chosen; LIVE_END = liveEnd;"
+        "  var col = {kids: []}; drawTurnSteps(col);"
+        "  return {now: turnStepNow(),"
+        "          marks: col.kids.map(function(b){ return b.cls.replace('rpblock ', ''); }),"
+        "          keys: col.kids.map(function(b){ return b.dataset.turnStep; }),"
+        "          words: col.kids.map(function(b){ return b.kids.map(function(k){"
+        "            return k.cls + ':' + k.text; }); })}; }",
+    ])
+    got = _node(pre, """({
+      fresh: at(false, false, false, false, false),
+      inHand: at(false, false, true, false, false),
+      lifted: at(false, true, false, false, false),
+      chosen: at(false, true, false, true, false),
+      served: at(false, true, false, false, true),
+      between: at(true, true, false, true, true)
+    })""")
+    assert got["fresh"]["now"] == 0 and got["fresh"]["marks"] == ["live", "ahead", "ahead"], (
+        "a turn nobody has touched stands at %s" % got["fresh"])
+    for name in ("inHand", "lifted"):
+        assert got[name]["now"] == 1 and got[name]["marks"] == ["quiet", "live", "ahead"], (
+            "%s: once an Acolyte is up the beginning is over, and this stands at %s"
+            % (name, got[name]))
+    for name in ("chosen", "served"):
+        assert got[name]["now"] == 2 and got[name]["marks"] == ["quiet", "quiet", "live"], (
+            "%s: with the action chosen the turn is at its end, and this stands at %s"
+            % (name, got[name]))
+    assert got["between"]["now"] == -1 and got["between"]["marks"] == ["ahead"] * 3, (
+        "a round end is being answered and a turn step is marked: %s" % got["between"])
+    assert got["fresh"]["keys"] == [step["key"] for step in steps], got["fresh"]["keys"]
+    assert got["fresh"]["words"] == [["rpbhead:" + step["name"], "rpbline:" + step["line"]]
+                                     for step in steps], (
+        "the steps are not drawn as a heading over a line, in geometry's words: %s"
+        % got["fresh"]["words"])
+    # AND THE PANEL DRAWS THEM BESIDE THE ROUND'S FACTS, in a column of their own.
+    facts = _code(_function(tmpl, "drawStandingFacts"))
+    assert 'drawRoundFacts(el("div", "rpstand", null, rest));' in facts, facts
+    assert 'drawTurnSteps(el("div", "rpturn", null, rest));' in facts, (
+        "the panel no longer draws the turn's steps while a round is played:\n%s" % facts)
+    assert facts.index("drawRoundFacts(") < facts.index("drawTurnSteps("), (
+        "the turn's steps are drawn before the round's facts, which puts them on the left")
+
+
+def test_the_panel_is_as_tall_as_its_record_and_the_stack_hangs_one_gap_under_it(gen):
+    """Falsified by a panel cut back to a card's height, or by a stack with a line of its own.
+
+    THE PANEL USED TO END WITH THE ALMS TABLE, at 247, and its words were cut to fit that. It
+    starts with the alms table still -- one line across the top of the board -- and is as tall
+    as its fullest record needs, which test_the_fullest_record_fits_the_panel_by_arithmetic
+    holds against the stylesheet.
+
+    AND WHAT STANDS UNDER IT STARTS ONE GAP BELOW ITS FOOT, by that relationship and not by a
+    number: the player board first, and the seat table under the board.
+
+    Falsify: give the panel the card's height again; type the stack's line.
+    """
+    G = gen.G
+    d = G.as_dict()
+    assert d["panel"] == {"y": d["alms"]["y"], "height": 306}, d["panel"]
+    assert d["panel"]["height"] > d["alms"]["height"], (
+        "the panel is %d tall against a card row of %d, which is what it was cramped at"
+        % (d["panel"]["height"], d["alms"]["height"]))
+    assert d["column"]["stackY"] == d["panel"]["y"] + d["panel"]["height"] + d["gap"], (
+        "the stack starts at %d and the panel ends at %d"
+        % (d["column"]["stackY"], d["panel"]["y"] + d["panel"]["height"]))
+    assert "tableY" not in d["column"], (
+        "the column still publishes the seat table's old line: %s" % d["column"])
+    assert G.check() == [], G.check()
+
+
 def test_the_round_is_said_once_and_the_season_stands_beside_it(tmpl, geo, gen):
     """ONE PLACE SAYS WHICH ROUND IT IS, and it is the panel that is about the round.
 
@@ -24283,7 +24570,8 @@ def _record_prelude(tmpl: str) -> str:
         # A STUB `el` THAT RECORDS RATHER THAN RENDERS: the question here is what gets drawn and
         # with which class, which is exactly what a DOM would make harder to read back.
         "function el(tag, cls, css, parent){"
-        " var node = {tag: tag, cls: cls || '', kids: [], text: '', dataset: {}};"
+        " var node = {tag: tag, cls: cls || '', kids: [], text: '', dataset: {}, vars: {}};"
+        " node.style = {setProperty: function(k, v){ node.vars[k] = v; }};"
         " node.querySelector = function(){ return null; };"
         " node.appendChild = function(k){ node.kids.push(k); return k; };"
         " Object.defineProperty(node, 'textContent',"

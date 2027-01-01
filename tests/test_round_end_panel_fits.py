@@ -695,10 +695,12 @@ def _declared(page: str) -> dict:
     it was typed and go on agreeing after somebody changed the rule, which is exactly the kind of
     second opinion that let a collision ship twice.
     """
-    line = re.search(r"\.rpfwho\{[^}]*font-size:(\d+)px", page)
-    cube = re.search(r"\.rpfcube\{[^}]*width:(\d+)px", page)
+    # A SIZE MAY HAVE A HALF IN IT. The panel's lines are set at 17.5, which is the size of a
+    # building's name in the stacks, and a pattern that read only whole pixels found no rule.
+    line = re.search(r"\.rpfwho\{[^}]*font-size:([\d.]+)px", page)
+    cube = re.search(r"\.rpfcube\{[^}]*width:([\d.]+)px", page)
     assert line and cube, "the start player's line and cube no longer have rules of their own"
-    return {"line": int(line.group(1)), "cube": int(cube.group(1))}
+    return {"line": float(line.group(1)), "cube": float(cube.group(1))}
 
 _DORMANT = """(args) => {
   // A ROUND BEING PLAYED, which is the state the panel spends almost all of its time in.
@@ -716,7 +718,7 @@ _DORMANT = """(args) => {
   const box = (n) => { if (!n) return null; const r = n.getBoundingClientRect();
     return {text: n.textContent, h: Math.round(r.height), w: Math.round(r.width),
             left: Math.round(r.left),
-            size: Math.round(parseFloat(getComputedStyle(n).fontSize))}; };
+            size: parseFloat(getComputedStyle(n).fontSize)}; };
   const cut = at(".rpcut .bink");
   return {
     title: box(at(".rptitle")),
@@ -724,7 +726,7 @@ _DORMANT = """(args) => {
     heads: [...document.querySelectorAll("#roundpanel .rpfhead")].map(n => n.textContent),
     who: box(at(".rpfwho")),
     cube: at(".rpfwho .rpfcube")
-      ? Math.round(parseFloat(getComputedStyle(at(".rpfwho .rpfcube")).width)) : null,
+      ? parseFloat(getComputedStyle(at(".rpfwho .rpfcube")).width) : null,
     cut: box(cut),
     press: at(".rpcut") ? at(".rpcut").tagName : null,
     // WHERE THE DRAWING SITS INSIDE ITS BOX, which is not where the box sits. The mask is what
@@ -795,10 +797,10 @@ def test_the_dormant_panel_carries_the_round_it_is_about(panel):
     # here is the same fault one level up.
     asked = _declared(PAGE.read_text(encoding="utf-8"))
     assert got["who"]["size"] == asked["line"], (
-        "the start player line asks for %dpx and is drawn at %dpx, so a later rule under the "
+        "the start player line asks for %gpx and is drawn at %gpx, so a later rule under the "
         "same name is what reached the screen" % (asked["line"], got["who"]["size"]))
     assert got["cube"] == asked["cube"], (
-        "the start player's cube asks for %dpx and is drawn at %dpx"
+        "the start player's cube asks for %gpx and is drawn at %gpx"
         % (asked["cube"], got["cube"]))
 
     # ---- AND THE ENGRAVING IS THE STACK'S, AT THE STACK'S SIZE, AND IT IS PRESSED.

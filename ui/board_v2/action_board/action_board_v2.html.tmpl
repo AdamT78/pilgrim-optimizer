@@ -57,10 +57,8 @@
      -- one band across the top of the board -- so the pair is what this names. */
   --table-ground:#0b0a08;
   /* THE QUIETEST TYPE ON THE BOARD: a column heading in the seat table, the "Special activities"
-     line on a player board, a store's ceiling beside its name -- and the wordmark, which is
-     inked in it. Two things matching by eye is exactly when a literal should stop being one;
-     the wordmark was asked for in "the same gray as Piety in the seat table" and this is the
-     only way to say that and have it stay true. */
+     line on a player board, a store's ceiling beside its name. Several things matching by eye
+     is exactly when a literal should stop being one. */
   --caption:#5d6166;
   --panel:#0e0d0b; --panelline:#46413710;
   /* THE PLATE, AND NOW THE TILE'S. It was written once, in .seal.plate, while the tile under it
@@ -1150,12 +1148,12 @@ body.measuring #canvaskeys{display:block}
 #mine .pm-from .pm-box,#mine .pm-from .pm-figs{border-style:dashed;border-color:#8a7a4a}
 /* ---- the seat table, standing in the canvas's free column --------------------------------
    The column is the room to the LEFT of the 1400-wide module, which is as wide as the chosen
-   canvas makes it -- so the x and the width are measured in the page, the way the wordmark's
-   already are, and only the foot and the inset come from geometry.
+   canvas makes it -- so the x and the width are measured in the page, and only the inset and
+   the line the stack starts on come from geometry.
 
-   ITS FOOT IS THE ALMS TABLE'S, which is the card row's: one horizontal line under both, which
-   is what lets the eye read the two as a header over the board rather than as two floating
-   panels. geometry.check() holds it.
+   IT STANDS UNDER THE PLAYER BOARD, which is the other way round from how the two began. The
+   board is read all turn and this is glanced at, so the board has the place nearer the panel
+   and this hangs from the board's foot -- see seatTableTop.
 
    PREFIXED FOR THE REASON THE ALMS TABLE IS. `w`, `fp` and a bare `i` are all plausible names
    and two of them are already taken on this board. */
@@ -1426,23 +1424,6 @@ body.measuring #canvaskeys{display:block}
 /* AND THE IRON THE STACK WORE. Nothing carries `.bcard` any more; the pack is still substituted
    whole so the page keeps one copy of it, and the day a site wants an orbit it is here. */
 __ORBIT_CSS__
-/* THE WORDMARK TAKES NO POINTER AND NO SELECTION. It is the only thing on this board that is
-   purely a label -- nothing about it is a choice -- and a name you can drag-select is a name
-   that looks like text rather than like a drawing. `width:auto` is the sizing: see drawLogo. */
-/* THE WORDMARK IS STILL THE PICTURE, AND IT IS STILL WHAT MEASURES ITSELF. The artwork is one
-   tan colour with an alpha channel, so it is INKED BY MASKING rather than by filtering: a
-   filter would land near the seat table's grey and this lands on it exactly. The <img> stays
-   because its own aspect is where the width comes from -- geometry publishes an inset and a
-   height and no width, so that a width cannot exist anywhere to go stale -- and the ink is a
-   box the same size, masked by the same file.
-
-   HIDDEN RATHER THAN REMOVED, for that reason: visibility:hidden leaves the element laid out
-   and measurable where display:none would take the aspect away with it. */
-.blogo{width:auto;pointer-events:none;user-select:none;-webkit-user-select:none;
-  visibility:hidden}
-#logoink{position:absolute;pointer-events:none;background:var(--caption);
-  -webkit-mask-size:100% 100%;mask-size:100% 100%;
-  -webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
 /* THE SEASON UNDER THE PANEL, WHEN THERE IS A PICTURE FOR IT.
    CONTAINED BY `cover` AND NOT FITTED, because the panel's width is the free column's and that
    moves with the window: a picture cut to any one width would letterbox at every other. What
@@ -1461,24 +1442,27 @@ __ORBIT_CSS__
 /* THE ROUND END'S PANEL. Its rect is geometry's; everything here is the dress. The ground and
    the rules are the board's own -- a panel in the free column that invented a second palette
    would read as a thing stuck on top of the board rather than as part of it. */
+/* TWO SIZES, AND BOTH ARE THE BOARD'S. Everything this panel writes is set at 17.5 or at 14:
+   17.5 is a building's name in the stacks and a player's on their board, 14 is the line under
+   a building's name and every label on a player board. The panel used to have four sizes of
+   its own -- 11, 12, 13 and 15 -- which appear nowhere else on the board, chosen because the
+   panel could not grow and its words had to be cut to fit 247. It is 306 now; see PANEL in
+   geometry.py for what that holds.
+   AND EVERY LINE HAS A STATED HEIGHT, in pixels and not as a multiple. A line box left to the
+   face is a line box that differs between machines: the same page, Georgia a shade taller on
+   macOS than in the browser it was measured in, and a record that fitted by a pixel went over
+   the edge -- reported from a played game, twice. Stated, the record's depth is arithmetic. */
 .rpanel{position:absolute;display:flex;flex-direction:column;overflow:hidden;
   background:var(--table-ground);outline:1px solid var(--edge);outline-offset:0;
-  padding:6px 16px 6px;font-family:Georgia,serif;gap:12px}
-/* THE RULE SITS UNDER THE TITLE AND NOT ON TOP OF THE RECORD. It carried 9px above it and
-   nothing below -- the panel had no gap at all -- so the first two headings ran straight into
-   the line and read as though they belonged above it. Reported from a screenshot. The 2 off the
-   top and the 12 on the panel put the air where the eye needs it, which is under the rule. */
-/* THE TITLE SITS CLOSE TO ITS RULE, AND THAT IS WHERE THE RECORD'S SPACE CAME FROM.
-   The panel cannot grow -- it ends two pixels above the seat table -- so the room the record
-   needed had to come out of the head. None of it came out of the lettering: ROUND X and the
-   line beside it are the same 13px at the same letterspacing they always were. What went was
-   air. Seven pixels under the text before the rule became two; the panel's own 12 and 11 became
-   6 and 6; and the 13px type was sitting in an 18px line box, so four more were descender space
-   under a heading that has no descenders. Twenty pixels, no smaller type: measured on the
-   reporter's machine the record went from 186 to 206 against the 199 its fullest round needs. */
-.rphead{display:flex;align-items:baseline;justify-content:space-between;gap:10px;
-  padding-bottom:2px;border-bottom:1px solid var(--line)}
-.rptitle{font-size:13px;line-height:1.05;letter-spacing:.2em;text-transform:uppercase;
+  padding:10px 22px 10px;font-family:Georgia,serif;gap:12px}
+/* THE HEADER IS A FIXED 27, WHATEVER IT HOLDS. A title and a sentence most of the time, and a
+   Skip beside them while a round end is being told -- and a header that grew by the height of
+   a button when the Skip arrived would move every line of the record under it. */
+/* AND THE SENTENCE IS THE TITLE'S SIZE, ON THE TITLE'S LINE. It was 12 against the title's 13
+   and sat a hair under it, which read as two things that nearly lined up. */
+.rphead{display:flex;align-items:center;justify-content:space-between;gap:10px;
+  box-sizing:border-box;height:27px;padding-bottom:4px;border-bottom:1px solid var(--line)}
+.rptitle{font-size:17.5px;line-height:22px;letter-spacing:.2em;text-transform:uppercase;
   color:var(--ink)}
 /* AND IT KEEPS THE RIGHT EDGE WHETHER OR NOT THERE IS A SKIP BESIDE IT. The row spreads what it
    holds across the panel's width, which is right for two things and wrong for three: the moment
@@ -1486,7 +1470,8 @@ __ORBIT_CSS__
    and the Skip went, the sentence jumped back to the right. Reported as text flashing in the
    middle of the panel after a press, which is exactly what it was. Pushed right by its own
    margin, the sentence stands in one place and the Skip sits beside it. */
-.rpwhen{font-size:12px;color:var(--dim);letter-spacing:.05em;white-space:nowrap;margin-left:auto}
+.rpwhen{font-size:17.5px;line-height:22px;color:var(--dim);letter-spacing:.03em;white-space:nowrap;
+  margin-left:auto}
 /* WHAT THE PANEL HOLDS WHILE THE ROUND IS PLAYED. It was a sentence and a note, centred in the
    whole box; it is now a column of the round's standing facts down the left, which leaves the
    rest of the panel as ground for the season's picture to be seen through.
@@ -1494,11 +1479,15 @@ __ORBIT_CSS__
    beside the round it follows from, and the note explained a panel that now says what it is for
    by being full of the round's facts. See .rpboxclock below for what came of sharing a name. */
 .rprest{flex:1;display:flex;min-height:0}
-.rpstand{display:flex;flex-direction:column;flex:0 0 auto;padding-top:2px}
+/* THE FACTS TAKE THE RECORD'S LEFT COLUMN AND THE TURN'S STEPS ITS RIGHT, at the same two
+   widths, so a heading stands on the same edge whether a round is being played or ended. */
+.rpstand{display:flex;flex-direction:column;flex:0 0 232px;box-sizing:border-box;padding-top:2px}
+.rpturn{flex:1 1 0;min-width:0;margin-left:26px;display:flex;flex-direction:column;gap:14px;
+  padding-top:2px}
 /* AIR BETWEEN THE TWO, SO THEY READ AS TWO FACTS AND NOT AS A LIST. Straight under each other
    they ran together into one block of small type with two headings in it. */
-.rpfact + .rpfact{margin-top:26px}
-.rpfhead{display:block;font-size:11px;letter-spacing:.18em;text-transform:uppercase;
+.rpfact + .rpfact{margin-top:22px}
+.rpfhead{display:block;font-size:14px;line-height:18px;letter-spacing:.11em;text-transform:uppercase;
   color:var(--line);margin-bottom:6px}
 /* NAMES OF THEIR OWN, BECAUSE THIS PANEL ALREADY HAD A `.rpwho` AND A `.rpcube`. They dress the
    "whose question it is" line in the round end's record -- 12px of the board's grey with a 9px
@@ -1507,8 +1496,8 @@ __ORBIT_CSS__
    prefix, later rule: exactly what happened to the season sentence under `.rpclock`, and it got
    past a guard that asked whether the line was tall enough rather than what it was drawn at.
    See test_no_two_rules_in_this_panel_answer_to_one_name. */
-.rpfwho{display:flex;align-items:center;gap:7px;font-size:15px;line-height:1.3;color:var(--ink)}
-.rpfcube{width:11px;height:11px;border-radius:2px;display:inline-block;flex:0 0 auto}
+.rpfwho{display:flex;align-items:center;gap:10px;font-size:17.5px;line-height:25px;color:var(--ink)}
+.rpfcube{width:15px;height:15px;border-radius:2px;display:inline-block;flex:0 0 auto}
 /* THE ENGRAVING IS PRESSED, SO IT IS A BUTTON AND NOT A PICTURE, and it wears the board's own
    focus ring rather than the browser's. The ink inside it is .bink, the stack's own mask, at
    the size geometry gives the stack -- the same drawing of the same object, not a copy of it. */
@@ -1527,7 +1516,7 @@ __ORBIT_CSS__
 /* AND THE WORDS START WHERE THE PICTURE WOULD, at the top of the space being held, not
    centred in it. Centred, the line floated half an engraving below its own heading on a
    round with no building and read as though it belonged to nothing. */
-.rpnil{display:flex;align-items:flex-start;font-size:14px;font-style:italic;
+.rpnil{display:flex;align-items:flex-start;font-size:17.5px;line-height:25px;font-style:italic;
   color:var(--dim)}
 /* THE RECORD: one block a step, all five, across two columns.
    A STEP IS A BLOCK AND NOT A ROW, because a step resolves more than one thing -- the Merchant
@@ -1546,41 +1535,43 @@ __ORBIT_CSS__
    boxes have nothing left to decide, and `drawTheRecord` puts steps 1 to 3 in the first and 4
    and 5 in the second, every round, so the columns never re-split as a record fills out. */
 .rprec{flex:1 1 auto;min-height:0;overflow:hidden;display:flex;gap:26px}
-.rpcol{flex:1 1 0;min-width:0;min-height:0;overflow:hidden}
-/* TEN AND NOT THIRTEEN, WHICH IS THE WORST RECORD THIS PANEL CAN BE HANDED, MEASURED.
-   A block draws one line per part that SPOKE, so the record's depth is a small countable set and
-   the deepest of them is a season end with the cap, a Confession Box resolved, the marker
-   awarded and the question still to answer -- five blocks, eleven lines and a row of buttons. At
-   13 that record is one step of this gap too tall for two columns and the fifth block lands in a
-   third column, outside the panel, taking the only thing there is to press with it. Reported
-   from a played game and then built to order: at 11 and under it fits at every seat count, so
-   10 holds the worst case with a pixel to spare.
-   A FIXED NUMBER AND NOT A MEASUREMENT. The panel could measure itself and tighten only when it
-   had to, which would leave the common record untouched -- and would also mean the board looked
-   different on the rounds that matter most. One gap, every round.
-   SEVEN AND NOT TEN, AND THE REASON THE OLD NUMBER WAS NOT ENOUGH IS THE LESSON. Ten was
-   measured to hold the worst record "with a pixel to spare", and a pixel is not a margin across
-   machines: the same page at the same window size, Georgia a shade taller on macOS than in the
-   browser it was measured in, and the fifth block went over the edge. The columns are built now
-   rather than flowed, so an overflow can no longer hide itself in a third column -- but it would
-   still clip. Measured at a FULL TABLE on the machine this was reported from, which is the worst
-   case and was never the one measured: at 7 the deepest column needs 193 of 203. Ten pixels of
-   margin, not one. */
-.rpblock{break-inside:avoid;padding:0 0 7px 10px;border-left:2px solid transparent}
-.rpbhead{display:block;font-size:11px;letter-spacing:.13em;text-transform:uppercase;
-  color:var(--line);line-height:1.35}
+/* THE LEFT COLUMN IS A FIXED 232 AND THE RIGHT TAKES THE REST. Halved, the right was too narrow
+   for the two longest things it is ever asked to hold on one line -- "Player 2 decides who
+   starts the next round" and "Hire from the Market · 1 silver" -- and each of them wrapping
+   costs the column a line it is sized without. The left holds nothing longer than "Player 2
+   leads the Alms table", which 232 clears. */
+/* AND A COLUMN IS A STACK WITH ONE GAP, which is the whole of the spacing. Fourteen between
+   one step and the next, in both columns, and nothing under the last. */
+.rpcol{flex:1 1 0;min-width:0;min-height:0;overflow:hidden;display:flex;flex-direction:column;
+  gap:14px}
+.rpcol[data-column="0"]{flex:0 0 232px}
+/* A STEP KEEPS THE ROOM ITS FULLEST READING NEEDS, SO NOTHING UNDER IT EVER MOVES. A block draws
+   one line per part that spoke: Season End says one thing in an ordinary round and two when a
+   season ends, and a block that grew by a line pushed every heading below it down by one. So a
+   block is never shorter than its heading and one line for each part it has -- drawRoundBlock
+   counts them into --lines -- and the heading of every step is in the same place in every round.
+   NEVER SHRUNK EITHER: a flex column squeezes its children before it overflows, and a squeezed
+   block is a block with its last line cut off. */
+.rpblock{box-sizing:border-box;flex:0 0 auto;padding:0 0 0 13px;border-left:3px solid transparent;
+  min-height:calc(18px + var(--lines, 1) * 25px)}
+.rpbhead{display:block;font-size:14px;letter-spacing:.11em;text-transform:uppercase;
+  color:var(--line);line-height:18px}
 .rpbhead i{font-style:normal;color:var(--dim);margin-right:7px}
-.rpbline{font-size:15px;line-height:1.45;color:var(--ink)}
+.rpbline{font-size:17.5px;line-height:25px;color:var(--ink)}
 .rpbline.dim{color:var(--dim)}
 .rpblock.quiet .rpbhead{color:var(--dim);opacity:.85}
 .rpblock.quiet .rpbline{color:var(--dim)}
 .rpblock.ahead .rpbhead{color:var(--dim);opacity:.5}
 .rpblock.ahead .rpbline{color:var(--dim);opacity:.5;font-style:italic}
+/* A STEP OF THE TURN THAT IS STILL AHEAD IS A FACT AND NOT A PROMISE, so its sentence is not
+   set in the italic the record keeps for "to come": it says when the step is, and that is as
+   true before the step as during it. */
+.rpturn .rpblock.ahead .rpbline{font-style:normal}
 .rpblock.live{border-left-color:var(--line)}
 /* A STEP THAT IS STILL ASKING SAYS SO, and says it where the question will be answered once the
    panel can take the answer. The words are the question's; the buttons are not built yet, and a
    line that read as a result would be the panel claiming something that has not happened. */
-.rpbask{font-size:15px;line-height:1.3;color:var(--line);padding-top:2px}
+.rpbask{font-size:17.5px;line-height:25px;color:var(--line)}
 /* A STEP NOT YET TOLD IS HIDDEN AND NOT ABSENT. The record is two columns filled in order, so
    drawing four blocks and then five would re-split them -- every block after the new one would
    jump to a different column, and the eye reads that as the panel rearranging itself rather than
@@ -1593,32 +1584,40 @@ __ORBIT_CSS__
    by 12 pixels -- a target you have to aim at. The panel already has a button: the answers to
    the Confession Box's question. One dress for the panel's controls, and the box that comes with
    it is a target you can hit. */
-.rpskip{margin-left:12px}
+.rpskip{margin-left:12px;padding:1px 10px;line-height:18px}
 .rpskip:hover{color:var(--ink);border-color:var(--line)}
 /* WHOSE QUESTION IT IS, IN THEIR OWN COLOUR. At a full table the Confession Box is asked of each
    player in turn, so this block appears four times over with only the name changed -- and the
    cube is how this board says "whose" everywhere else, on every seat row and every figure on the
    wheel. A name in words has to be read; a colour lands before anything is read. */
-.rpwho{font-size:12px;color:var(--dim);letter-spacing:.06em;padding-top:2px;
-  display:flex;align-items:center;gap:6px}
-.rpcube{width:9px;height:9px;border-radius:2px;display:inline-block;flex:0 0 auto}
+.rpwho{font-size:14px;line-height:20px;color:var(--dim);letter-spacing:.02em;padding-top:4px;
+  display:flex;align-items:flex-start;gap:8px}
+.rpcube{width:12px;height:12px;border-radius:2px;display:inline-block;flex:0 0 auto;margin-top:4px}
 /* ONE BUTTON PER LEGAL ANSWER, each saying what it does. A question that enumerated its own
    answers would have to be rewritten the day a Box can be hired two ways; a row of answers grows
    a button instead. */
-/* FOUR SEATS FIT ON ONE LINE, WHICH IS WHY THESE ARE NARROWER THAN THEY LOOK LIKE THEY NEED
-   TO BE. "Who starts the next round" offers one press per seat, so this row is two buttons at a
-   two-player table and FOUR at a full one -- and at 9px of side padding the fourth wrapped to a
-   second line, which costs the column 27px it does not have. Measured at a full table on the
-   machine this was reported from: wrapped, the last block needs 226 of 203; on one line it
-   needs 199. The row still wraps if it ever has to; it no longer has to. */
-.rpasks{display:flex;flex-wrap:wrap;gap:5px;padding-top:5px}
-.rpasks button,.rpskip{font-family:Georgia,serif;font-size:12px;color:var(--dim);
-  background:#1b1915;border:1px solid var(--edge);border-radius:3px;padding:3px 6px;
+/* A PRESS A FINGER CAN FIND. These were 12px in a box fifteen pixels high on the screen they
+   were reported from -- "tiny" -- because the panel could not grow. At 14 with seven above and
+   below they are half as tall again, and the text is the board's own small size. */
+.rpasks{display:flex;flex-wrap:wrap;gap:8px;padding-top:8px}
+.rpasks button,.rpskip{font-family:Georgia,serif;font-size:14px;line-height:20px;color:var(--dim);
+  background:#1b1915;border:1px solid var(--edge);border-radius:4px;padding:7px 10px;
   cursor:pointer}
+.rpasks button{max-width:100%;text-align:center}
+/* FOUR SEATS ON ONE LINE, AS FOUR EQUAL CELLS. "Who starts the next round" offers one press per
+   seat -- two at a two-player table and FOUR at a full one -- and four buttons at their own
+   width do not fit the column, so the fourth wrapped to a second row and the record went over
+   the panel's foot at exactly the tables that ask the question most. A grid of four shares the
+   column out instead: every seat's press is the same size and the row is always one row.
+   ONLY THE SEATS, AND ONLY IN THE RIGHT-HAND COLUMN. The Confession Box's answers are sentences
+   of different lengths and keep their own widths; and the opening asks the same question in
+   the narrow left column, where four cells would be too small to read and two rows have room. */
+.rpcol[data-column="1"] .rpasks.seats{display:grid;grid-template-columns:repeat(4,1fr)}
+.rpcol[data-column="1"] .rpasks.seats > button{padding-left:0;padding-right:0}
 .rpasks button:hover{color:var(--ink);border-color:var(--line)}
 .rpasks button.yes{background:#2e2718;color:var(--ink);border-color:var(--line)}
 /* HOW LONG IS LEFT TO ANSWER, as a line that runs out from under the answers.
-   TWO PIXELS AND THE PANEL'S OWN GOLD, because it is a clock and not a warning: red would be the
+   THREE PIXELS AND THE PANEL'S OWN GOLD, because it is a clock and not a warning: red would be the
    board shouting at a table that is only thinking. It is the width that says how long is left.
    AND ITS WIDTH IS SET IN JS, not animated by a keyframe. The panel is redrawn whenever the
    reading changes, and an animation would restart from full at every redraw -- which on a board
@@ -1628,7 +1627,7 @@ __ORBIT_CSS__
    this rule landed under the same name: same panel, same prefix, and a later rule, so the
    sentence became a two-pixel bar with its text clipped away. It shipped and went unseen, because
    the states that show it are not the states this was being written in. */
-.rpboxclock{height:2px;margin-top:7px;background:var(--faint);border-radius:1px;overflow:hidden}
+.rpboxclock{height:3px;margin-top:12px;background:var(--faint);border-radius:2px;overflow:hidden}
 .rpboxclock i{display:block;height:100%;background:var(--line)}
 /* THE CONTROL COLUMN IS GROUND. It positions two frames and paints nothing itself.
    AND THE FRAMES TAKE THE POINTER, which `.iplate` otherwise refuses: a duty's plate is scenery
@@ -1807,7 +1806,7 @@ __ORBIT_CSS__
    the change a player sees at the end of a game is the heading and what is under it
    rather than a panel arriving. */
 .rpscore{display:flex;align-items:center;justify-content:center;min-height:0}
-.rpsoon{font-size:12px;letter-spacing:.06em;opacity:.72;text-align:center}
+.rpsoon{font-size:17.5px;line-height:25px;letter-spacing:.03em;opacity:.72;text-align:center}
 .fig.carried > .robe,.fig.carried > .shade{filter:brightness(.66)}
 .fig.ghost > .robe,.fig.ghost > .shade{opacity:.42}
 .fig.ghost > .over{opacity:.34}
@@ -6248,22 +6247,32 @@ function putTheAbilitiesDown(){
 // summarises, and the repetition -- not the space -- is what made it unreadable. The acting
 // seat's board is drawn large and the others are the rows above it.
 //
-// ITS TOP IS THE SEAT TABLE'S FOOT, AND ONLY THE PAGE CAN KNOW IT. The table's height is its
-// rows', so a four-seat table pushes this down and a two-seat table does not. Geometry states
-// where the table starts and how much air goes under it; the measurement belongs here, with the
-// column's width, for the same reason the width does.
-//
-// IT USED TO BE THE BUILDING STACK'S FIRST SITE, which geometry stated as column.boardY. That line
-// could not be named until building_site_y existed: the stack's first row is the browser's
-// answer to a centring, and the prototype read it off a rendered element after layout.
-// WHERE THE PLAYER BOARD STARTS, MEASURED AND NOT STATED. The seat table is in the document by
-// the time this is asked -- every caller draws the table first, and the redraws that follow run
-// with it already standing -- so its foot is readable. With no table there is nothing above the
-// board to push it down, and it starts where the table would have.
+// ITS TOP IS A LINE GEOMETRY STATES, ONE GAP UNDER THE PANEL. It used to be the seat table's
+// foot, measured here, because the table stood above it and a four-seat table pushed it down.
+// The two changed places: the board is what a player reads all turn, so it has the place nearer
+// the eye, and it now starts on the same line at every table.
 function playerBoardTop(){
+  return GEO.column.stackY;
+}
+
+// AND THE SEAT TABLE HANGS FROM THE BOARD'S FOOT, WHICH ONLY THE PAGE CAN KNOW. The board's
+// height is its contents' -- a line of owned buildings makes it taller -- so geometry states
+// where the stack starts and how much air goes between the two, and the measurement belongs
+// here with the column's width, for the same reason the width does. With no board drawn there
+// is nothing above the table to push it down and it starts where the board would have.
+function seatTableTop(){
+  var board = document.getElementById("mine");
+  if (!board) return GEO.column.stackY;
+  return GEO.column.stackY + board.offsetHeight + GEO.column.stackGap;
+}
+
+// THE BOARD IS REDRAWN FAR MORE OFTEN THAN THE TABLE -- every press on a store, every question
+// a card opens -- and any of those can change its height. So the board puts the table back
+// under itself each time it is drawn, rather than every one of its callers having to remember
+// that a second thing moved.
+function placeSeatTable(){
   var table = document.getElementById("seats");
-  if (!table) return GEO.column.tableY;
-  return GEO.column.tableY + table.offsetHeight + GEO.column.stackGap;
+  if (table) table.style.top = px(seatTableTop());
 }
 
 // THE PAYMENTS A STORE CAN BE ASKED FOR, WHICH ARE THREE AND WERE ONCE WRITTEN TWICE.
@@ -6557,6 +6566,7 @@ function drawPlayerBoard(){
   drawBoardPools(box, seat);
   drawBoardStores(box, seat, L);
   drawBoardActivities(box, seat, L);
+  placeSeatTable();
 }
 
 // ONE PRESS ON A SPACE IN THE PANEL, WHICH IS A LIFT OR A PLACE depending on the hand. Wired
@@ -6741,7 +6751,7 @@ function drawSeatTable(){
   if (free <= 2 * GEO.column.inset) return;
   var box = el("div", null, {left: px(GEO.column.inset - free),
                              width: px(free - 2 * GEO.column.inset),
-                             top: px(GEO.column.tableY)});
+                             top: px(seatTableTop())});
   box.id = "seats";
   box.setAttribute("role", "group");
   box.setAttribute("aria-label", "Seats");
@@ -6776,11 +6786,11 @@ function drawSeatTable(){
     tr.title = "draw this seat's board";
     tr.onclick = function(){
       // Only the two things that depend on the choice are redrawn -- this table's own lit row
-      // and the board below it -- because a full render would rebuild the wheel and every figure
-      // on it to move one highlight.
+      // and the board above it -- because a full render would rebuild the wheel and every figure
+      // on it to move one highlight. The board first: the table hangs from its foot.
       lookAtSeat(row.seat);
-      drawSeatTable();
       drawPlayerBoard();
+      drawSeatTable();
     };
     tr.style.setProperty("--st-seat", player ? colourOf(player.id) : "var(--line)");
     var who = el("td", "st-w", null, tr);
@@ -7538,86 +7548,9 @@ function seatSwatchKey(seat){
 // WHICH ROUND IT IS, ON THE STATUS LINE'S OWN LINE AND AT THE STACK'S OWN EDGE. It is not part
 // of the sentence the status line says -- that line has one job and the pointer cannot move it
 // -- so it is a second object sharing the line's geometry rather than text inside it.
-// THE GAME'S NAME, IN THE CORNER THE ACTION ROW VACATED.
-//
-// AN <img> AND NOT A MASK, which is the opposite of what a building's engraving is and for the
-// opposite reason. An engraving is a shape to be inked -- one file serving the market's amber,
-// four owners' hues and a slate -- so it is a mask with the colour behind it. A wordmark has
-// one colour of its own and always will, so it is simply the drawing.
-//
-// NO WIDTH ANYWHERE, WHICH IS THE WHOLE OF THE SIZING. geometry.py publishes the height and
-// the browser works the width out from the drawing's aspect, so a wordmark redrawn at another
-// shape comes out right with nothing to edit. The 248px it comes to today is written down in
-// no file.
-//
-// AND IT STANDS IN THE CANVAS'S CORNER, NOT THE MODULE'S, WHICH IS A NEGATIVE LEFT.
-//
-// The module is 1400 wide and is one thing standing on a canvas of 2039, with the extra 639
-// kept to the LEFT of it for the player boards. A name at `left: 16` is therefore 16 inside the
-// MODULE and 655 inside the canvas -- the middle of the table with a column of empty board
-// beside it, which is where this first went. Subtracting the free column puts it where the
-// canvas begins.
-//
-// AND #board NO LONGER CROPS, WHICH IS WHAT MAKES THIS LEGAL. The overflow came off when the
-// wheel was centred on the gap between the two duty cards and started overhanging the module
-// on purpose; drawGrid's own counter treats that column as fair ground by exactly this
-// measurement. The name is the second thing to use it and the first to use all of it.
-//
-// A STAGE NO WIDER THAN THE MODULE LEAVES IT WHERE IT WAS, because the subtraction is zero
-// there. That cannot arise from this generator -- every canvas it is handed is wider -- and a
-// guard asserts the room against the real list rather than this line assuming it.
-//
-// AND LEVEL WITH THE CARDS, by the pair placeControlColumn() and gridArea() both use: the
-// slot's own y less the lift the row is drawn at.
-function drawLogo(){
-  unbuild("#logo", "#logoink");
-  var src = IMAGES["logo"];
-  if (!src) return;
-  var free = freeColumnWidth();
-  // AT THE COLUMN'S FOOT, BECAUSE THE ROUND END'S PANEL HAS THE HEAD OF IT.
-  //
-  // ANCHORED TO THE CANVAS AND NOT TO THE BOARD ABOVE IT, so it does not move when a seat is
-  // added: the player board drops as the table grows and would drag the wordmark with it. The
-  // column's foot is the one line in it that nothing else can shift.
-  //
-  // THIS IS A PARKING PLACE. The wordmark is going under the centre cell of the wheel, in the
-  // empty band between that cell's foot and the south face's backdrop; that move wants the ring's
-  // arithmetic stated in geometry.py first, so it is not made here.
-  var top = GEO.canvas.height - GEO.logo.height - GEO.gap;
-  var e = el("img", "blogo", {left: px(GEO.logo.x - free), height: px(GEO.logo.height),
-                              top: px(top)});
-  e.id = "logo";
-  e.src = src;
-  e.alt = "Pilgrim";
-
-  // AND THE INK, WHICH IS THE SAME BOX MASKED BY THE SAME FILE. See .blogo: the picture is one
-  // tan colour and is inked by masking rather than filtering, so the grey is the seat table's
-  // own and not an approximation of it.
-  //
-  // CENTRED ON THE TABLE BELOW IT AND NOT STOOD ON THE MARGIN. The column holds three things
-  // and two of them span it; a wordmark on the left margin reads as the start of a line that
-  // is not there. It still BEGINS from the column's own inset -- the same number the table and
-  // the player board are inset by -- and is then centred in what that inset leaves.
-  //
-  // AFTER THE PICTURE HAS DECODED, because the width is the drawing's: naturalWidth is 0 until
-  // then and a box of nothing is what the first version of this drew.
-  var ink = document.getElementById("logoink");
-  if (ink) ink.remove();
-  var place = function(){
-    if (!e.naturalHeight) return;
-    var w = GEO.logo.height * (e.naturalWidth / e.naturalHeight);
-    var inner = free - 2 * GEO.column.inset;
-    var left = (GEO.logo.x - free) + Math.max(0, (inner - w) / 2);
-    e.style.left = px(left);
-    var mark = el("div", null, {left: px(left), top: px(top),
-                                width: px(w), height: px(GEO.logo.height)});
-    mark.id = "logoink";
-    mark.style.webkitMaskImage = "url(" + src + ")";
-    mark.style.maskImage = "url(" + src + ")";
-  };
-  if (e.complete) place();
-  else e.onload = place;
-}
+// NO WORDMARK IS DRAWN ON THIS BOARD. drawLogo stood here and parked the game's name at the
+// foot of the free column; the seat table hangs there now, under the player board, and the name
+// was taken off rather than moved. The setup page still draws it.
 
 // WHERE THE ROUND END STANDS, from pilgrim/io/board/round_end.py. Null is the dormant state:
 // a round is being played and the panel carries the season clock instead. A recording is a
@@ -8673,7 +8606,12 @@ function drawPanelHead(box, showing){
 // move every line on the board from one round to the next.
 var RECORD_COLUMNS = [3, 2];
 
+// AND A RECORD WITH NO MORE STEPS THAN THERE ARE COLUMNS GIVES EACH ITS OWN. The opening has
+// two -- who begins, and the setup sow -- and by the rule above both stood in the left column,
+// the second under the first one's buttons, with half the panel empty beside them. One each,
+// the second step stands still when the first one's buttons go.
 function recordColumnFor(index){
+  if (roundEndSteps().length <= RECORD_COLUMNS.length) return index;
   return index < RECORD_COLUMNS[0] ? 0 : 1;
 }
 
@@ -8787,8 +8725,49 @@ function newLiveBuilding(){
 // NO TURN ORDER, WHICH IS NOT AN OMISSION. Play passes to the next seat and wraps, so the order
 // is the start player written the long way -- the same fact twice, one line apart. See
 // rules/timing.py, where the next seat is the only rule there is about it.
+// WHERE THE TURN STANDS, AS ONE OF ITS THREE STEPS -- or -1 when nobody's turn is running.
+//
+// THE SAME THREE FACTS THE BUILDINGS' WINDOWS CLOSE ON, asked in the order they happen. The
+// beginning lasts until the first Acolyte is lifted; the sow and the choice of an action are
+// one step, because nothing a building does separates them for a player; and the end is the
+// turn with its action chosen, which is what committable() means and what a served turn's
+// LIVE_END says from the engine's side. See TURN_STEPS in geometry.py.
+function turnStepNow(){
+  if (BETWEEN) return -1;
+  if (LIVE_END || committable()) return 2;
+  if (S.lifted || (S.hand && S.hand.length)) return 1;
+  return 0;
+}
+
+// THE TURN'S THREE STEPS, BESIDE THE ROUND'S STANDING FACTS.
+//
+// DRESSED AS THE ROUND END'S STEPS, because they are the same kind of thing: a sequence, with
+// one of them live. The block, the heading, the line under it and the gold bar down the side of
+// the live one are the record's own classes and not copies of them, so the two lists cannot
+// drift apart in how they look.
+//
+// IT SAYS WHERE THE TURN IS AND NOTHING ELSE. A bolt or a hire mark going grey is how the
+// board shows that a building's moment has passed, and until this stood here nothing on the
+// board said which moment it was.
+function drawTurnSteps(col){
+  var now = turnStepNow();
+  (GEO.turnSteps || []).forEach(function(step, i){
+    var block = el("div", "rpblock" + (i === now ? " live" : i < now ? " quiet" : " ahead"),
+                   null, col);
+    block.dataset.turnStep = step.key;
+    el("span", "rpbhead", null, block).textContent = step.name;
+    el("div", "rpbline", null, block).textContent = step.line;
+  });
+}
+
+// WHAT THE PANEL HOLDS WHILE A ROUND IS PLAYED: the round's facts down the left and the turn's
+// steps down the right, in the two columns the record uses when the round ends.
 function drawStandingFacts(rest){
-  var col = el("div", "rpstand", null, rest);
+  drawRoundFacts(el("div", "rpstand", null, rest));
+  drawTurnSteps(el("div", "rpturn", null, rest));
+}
+
+function drawRoundFacts(col){
 
   // WHO BEGINS, IN WORDS. The seat table marks the same seat with a dot in its own row; this
   // says it where the round's other facts are, in the type the rest of the panel uses.
@@ -8902,6 +8881,9 @@ function drawRoundBlock(rec, step, index){
                  + (untold ? " untold" : "")
                  + (step.state === "live" ? " live" : "")
                  + (step.state === "ahead" ? " ahead" : quiet ? " quiet" : ""), null, rec);
+  // HOW MANY LINES THIS STEP CAN EVER SAY, which is one for each part it has. See .rpblock: the
+  // block keeps that much room whether or not the parts spoke, so the next heading stands still.
+  block.style.setProperty("--lines", String(Math.max(1, (step.parts || []).length)));
   var head = el("span", "rpbhead", null, block);
   // A NUMERAL ONLY WHERE THE RULEBOOK HAS ONE. The round end's five are numbered in the book and
   // the opening's two are not -- a "1" over the only step there is would be a count of nothing --
@@ -9007,7 +8989,9 @@ function drawRoundAnswers(block, key, told){
                               + " and this board has no answer to offer");
     return;
   }
-  var row = el("div", "rpasks", null, block);
+  // THE SEATS' ROW SAYS IT IS THE SEATS', because it is laid out as four equal cells where the
+  // Confession Box's answers keep their own widths. See .rpasks.seats.
+  var row = el("div", "rpasks" + (ROUND_END_ANSWERS[key] === "seat" ? " seats" : ""), null, block);
   answers.forEach(function(answer){
     var button = el("button", answer.yes ? "yes" : null, null, row);
     button.type = "button";
@@ -10941,8 +10925,8 @@ function drawGrid(){
   // it stands in the empty column left of the wheel, at a rect geometry owns. It is here with
   // the other two so one function says what a render draws.
   drawAlmsTable();
-  drawSeatTable();
   drawPlayerBoard();
+  drawSeatTable();
   placeControlColumn();
 }
 
@@ -17550,7 +17534,7 @@ function draw(){
   // and that whole band is what v2 removes. The duty icons it held are drawn inside the
   // rectangles now, by drawGrid(). The functions are deleted rather than left uncalled, so
   // nothing can quietly start drawing a ribbon again.
-  drawStatus(); drawArt(); drawMarks(); drawRoundPanel(); drawLogo();
+  drawStatus(); drawArt(); drawMarks(); drawRoundPanel();
   // REMEMBERED BEFORE ANYTHING IS DRAWN AND AFTER EVERYTHING IS SEEDED, which is this line.
   rememberOpening();
   // AND THE PHASE'S AND THE TURN'S COPIES WITH IT, because this is the one draw that does not go
