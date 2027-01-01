@@ -1470,7 +1470,11 @@ __ORBIT_CSS__
    and the Skip went, the sentence jumped back to the right. Reported as text flashing in the
    middle of the panel after a press, which is exactly what it was. Pushed right by its own
    margin, the sentence stands in one place and the Skip sits beside it. */
-.rpwhen{font-size:17.5px;line-height:22px;color:var(--dim);letter-spacing:.03em;white-space:nowrap;
+/* AND ITS LINE IS TWENTY, UNDER THE TITLE'S TWENTY-TWO, SO THE SKIP BESIDE IT IS THE TALLER BOX.
+   What makes the Skip read as a control is that it is not the shape of the text it stands next
+   to; at the same height as this line it was a word with a border. Both lines are centred in
+   the header, so the two sizes of box put the letters on the same baseline. */
+.rpwhen{font-size:17.5px;line-height:20px;color:var(--dim);letter-spacing:.03em;white-space:nowrap;
   margin-left:auto}
 /* WHAT THE PANEL HOLDS WHILE THE ROUND IS PLAYED. It was a sentence and a note, centred in the
    whole box; it is now a column of the round's standing facts down the left, which leaves the
@@ -1583,9 +1587,8 @@ __ORBIT_CSS__
    A word in 11px grey with a hairline under it did not read as a thing you press, and it was 26
    by 12 pixels -- a target you have to aim at. The panel already has a button: the answers to
    the Confession Box's question. One dress for the panel's controls, and the box that comes with
-   it is a target you can hit. */
-.rpskip{margin-left:12px;padding:1px 10px;line-height:18px}
-.rpskip:hover{color:var(--ink);border-color:var(--line)}
+   it is a target you can hit. Its own rule -- where it stands and how tall it is -- is written
+   under the shared one, further down, for the reason given there. */
 /* WHOSE QUESTION IT IS, IN THEIR OWN COLOUR. At a full table the Confession Box is asked of each
    player in turn, so this block appears four times over with only the name changed -- and the
    cube is how this board says "whose" everywhere else, on every seat row and every figure on the
@@ -1616,6 +1619,15 @@ __ORBIT_CSS__
 .rpcol[data-column="1"] .rpasks.seats > button{padding-left:0;padding-right:0}
 .rpasks button:hover{color:var(--ink);border-color:var(--line)}
 .rpasks button.yes{background:#2e2718;color:var(--ink);border-color:var(--line)}
+/* THE SKIP'S OWN HEIGHT, WRITTEN AFTER THE RULE IT SHARES, AND THE ORDER IS THE POINT.
+   It stands in the header, which is a fixed 27, so it states its own room above and below and
+   its own line -- twenty-two in all -- where an answer is thirty-six. Written ABOVE the shared
+   rule, as it first was, those two declarations lost to the shared rule's: same weight, later
+   rule, so the Skip came out an answer's height and stood across the header's line. Reported
+   from the first game it was played in; every guard was green, because they read what the rule
+   said and not which rule won. */
+.rpskip{margin-left:12px;padding:1px 10px;line-height:18px}
+.rpskip:hover{color:var(--ink);border-color:var(--line)}
 /* HOW LONG IS LEFT TO ANSWER, as a line that runs out from under the answers.
    THREE PIXELS AND THE PANEL'S OWN GOLD, because it is a clock and not a warning: red would be the
    board shouting at a table that is only thinking. It is the width that says how long is left.
@@ -8727,14 +8739,20 @@ function newLiveBuilding(){
 // rules/timing.py, where the next seat is the only rule there is about it.
 // WHERE THE TURN STANDS, AS ONE OF ITS THREE STEPS -- or -1 when nobody's turn is running.
 //
-// THE SAME THREE FACTS THE BUILDINGS' WINDOWS CLOSE ON, asked in the order they happen. The
-// beginning lasts until the first Acolyte is lifted; the sow and the choice of an action are
-// one step, because nothing a building does separates them for a player; and the end is the
-// turn with its action chosen, which is what committable() means and what a served turn's
-// LIVE_END says from the engine's side. See TURN_STEPS in geometry.py.
+// THREE FACTS ABOUT THE TURN SO FAR, asked in the order they happen. The beginning lasts until
+// the first Acolyte is lifted; the sow and the choice of an action are one step, because
+// nothing a building does separates them for a player; and the end is the turn with its action
+// CONFIRMED. See TURN_STEPS in geometry.py.
+//
+// CONFIRMED AND NOT CHOSEN, WHICH THIS GOT WRONG WHEN IT WAS WRITTEN. It marked the end the
+// moment a Duty Action or a Tithe was picked -- committable() -- and a pick is not the end of
+// anything: the confirm has not been pressed and the action has not happened. Reported from the
+// first game it was played in. The end is the turn the engine has taken, which comes back with
+// only `end_turn` on offer and is what LIVE_END holds; a turn walked on a recording, with no
+// game behind the page, says the same thing as S.resolved.
 function turnStepNow(){
   if (BETWEEN) return -1;
-  if (LIVE_END || committable()) return 2;
+  if (LIVE_END || S.resolved) return 2;
   if (S.lifted || (S.hand && S.hand.length)) return 1;
   return 0;
 }

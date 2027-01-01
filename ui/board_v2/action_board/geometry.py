@@ -1408,6 +1408,10 @@ SOW_PHASE = "sow"
 # the action is chosen; the Library acts at the end. The panel lists the three while a turn is
 # played and marks the one the turn stands in -- see drawTurnSteps and turnStepNow on the page.
 #
+# THE END BEGINS WHEN THE ACTION IS CONFIRMED, NOT WHEN IT IS PICKED. A Duty Action or a Tithe
+# chosen and not yet confirmed is still the second step; the third is the turn with its action
+# taken and only its end left to confirm.
+#
 # EACH SENTENCE SAYS WHEN ITS STEP IS AND NOT WHAT MAY BE DONE IN IT. The status line already
 # says what is being asked, and the line under a building's name already says when that
 # building's moment is; a third account of either would be one more thing to disagree.
@@ -1416,7 +1420,7 @@ SOW_PHASE = "sow"
 TURN_STEPS = (
     ("beginning", "Beginning of turn", "Before the Acolytes are picked up"),
     ("sow_and_action", "Sow & Action Selection", "Sow, then a Duty Action or a Tithe"),
-    ("end", "End of turn", "After the action is chosen"),
+    ("end", "End of turn", "After the action is confirmed"),
 )
 
 # THE BOARD'S OWN STATUS WORDING, which is the phases above and the refusals below.

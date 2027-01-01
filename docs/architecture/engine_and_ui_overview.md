@@ -884,7 +884,8 @@ longer exist — and it is skipped in CI for the same reason, so nothing reports
 **While a round is played the panel also lists the turn's three steps** — Beginning of turn, Sow &
 Action Selection, End of turn — beside the round's standing facts, and marks the one the turn
 stands in (`turnStepNow`, wording in `TURN_STEPS`). They are the three moments the buildings'
-windows close on: the first lift ends the beginning, and an action chosen begins the end. Until
+windows close on: the first lift ends the beginning, and an action confirmed begins the end — a
+Duty Action or a Tithe picked and not yet confirmed is still the second step. Until
 this stood there, a bolt or hire mark going grey was the only sign a moment had passed.
 
 The opening has two steps and gives each its own column, so Setup Sow stands beside Start Player

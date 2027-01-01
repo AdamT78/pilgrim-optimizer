@@ -4205,6 +4205,16 @@ def test_the_panel_dresses_its_controls_once():
     # list. Anchored at the start of a line, this finds only the rule written for it alone.
     alone = re.findall(r"(?m)^\.rpskip\{([^}]*)\}", page)
     assert alone, "the Skip has no rule of its own saying where it stands"
+    # AND ITS OWN RULE IS THE ONE THAT WINS, which is a question about ORDER. The two rules have
+    # the same weight, so whichever is written later decides the padding and the line -- and
+    # this one was first written above the shared rule, where it decided nothing: the Skip came
+    # out an answer's height, across the header's line, with every assertion below this passing
+    # on what the losing rule said.
+    own_at = re.search(r"(?m)^\.rpskip\{", page).start()
+    shared_at = max(page.index(line) for line in shared)
+    assert own_at > shared_at, (
+        "the Skip's own rule is written before the rule it shares with the answers, so the "
+        "shared padding and line height win and the Skip is as tall as an answer")
     for worn in ("font-size", "font-family", "color", "border", "background"):
         assert worn not in " ".join(alone), (
             "the Skip writes its own %s, so it and the answers are two dresses: %s"
@@ -4221,6 +4231,13 @@ def test_the_panel_dresses_its_controls_once():
     assert tall >= 20, "the Skip's box is %dpx tall, which is a word and not a control" % tall
     assert int(room.group(2)) >= 6, (
         "the Skip has %spx either side of its word, which is not a target" % room.group(2))
+    # AND TALLER THAN THE SENTENCE IT STANDS BESIDE, which is what a box is and a word is not.
+    # tests/test_round_end_panel_fits.py asks the same of the rendered page, in a browser CI does
+    # not have; this asks it of the two rules, which CI can read.
+    beside = re.search(r"(?m)^\.rpwhen\{[^}]*?line-height:(\d+)px", page)
+    assert beside and tall > int(beside.group(1)), (
+        "the Skip's box is %dpx tall and the sentence beside it is %s, so it reads as a word "
+        "with a border" % (tall, beside and beside.group(1)))
     head = re.search(r"(?m)^\.rphead\{[^}]*?height:(\d+)px", page)
     assert head and tall <= int(head.group(1)), (
         "the Skip is %dpx tall in a header of %s, so it pushes the record down when it arrives"
