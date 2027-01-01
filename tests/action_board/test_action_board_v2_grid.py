@@ -11764,26 +11764,34 @@ def test_the_panel_lists_the_turns_three_steps_and_marks_the_one_it_stands_in(tm
     bolt or a hire mark going grey was how a player learned a moment had passed, with nothing
     on the board to say which.
 
-    THE SAME FACTS THE WINDOWS CLOSE ON, IN ORDER. The beginning lasts until the first lift; the
-    sow and the choice of an action are one step; the end is the turn with its action chosen,
-    which a turn resolved by hand says as `committable()` and a served turn as LIVE_END. Between
-    turns -- a round end being answered -- no step is marked, because nobody's turn is running.
+    THREE FACTS, IN ORDER. The beginning lasts until the first lift; the sow and the choice of
+    an action are one step; the end is the turn with its action CONFIRMED, which a served turn
+    says as LIVE_END and a turn walked on a recording as `S.resolved`. Between turns -- a round
+    end being answered -- no step is marked, because nobody's turn is running.
+
+    A PICK IS NOT THE END. This first marked the end the moment a Duty Action or a Tithe was
+    chosen, before the confirm was pressed, and was reported from the first game it was played
+    in: the action had not happened and the panel said the turn was at its end.
 
     AND IT IS DRESSED AS THE ROUND END'S STEPS ARE, with the record's own classes: live for the
     step the turn stands in, quiet for the ones behind it, ahead for the ones to come.
 
-    Falsify: mark the end before an action is chosen; let a hand in the air count as the
-    beginning; mark a step during a round end; write the names into the page.
+    Falsify: mark the end when an action is picked and not yet confirmed; let a hand in the air
+    count as the beginning; mark a step during a round end; write the names into the page.
     """
     steps = gen.G.as_dict()["turnSteps"]
     assert [step["name"] for step in steps] == [
         "Beginning of turn", "Sow & Action Selection", "End of turn"], steps
     assert [step["line"] for step in steps] == [
         "Before the Acolytes are picked up", "Sow, then a Duty Action or a Tithe",
-        "After the action is chosen"], steps
+        "After the action is confirmed"], steps
     pre = "\n".join([
         "var GEO = %s;" % json.dumps({"turnSteps": steps}),
-        "var BETWEEN = null, LIVE_END = false, CHOSEN = false, S = {lifted: false, hand: []};",
+        "var BETWEEN = null, LIVE_END = false, CHOSEN = false,"
+        "    S = {lifted: false, hand: [], resolved: false};",
+        # A PICK, WHICH THE PAGE CAN ASK ABOUT AND THIS MUST NOT. Stubbed so that a turnStepNow
+        # that went back to asking it would get an answer -- and mark the end too early -- rather
+        # than throw, which would fail for a reason that says nothing.
         "function committable(){ return CHOSEN; }",
         "function el(tag, cls, css, parent){"
         " var node = {tag: tag, cls: cls || '', kids: [], text: '', dataset: {}};"
@@ -11793,8 +11801,9 @@ def test_the_panel_lists_the_turns_three_steps_and_marks_the_one_it_stands_in(tm
         " return node; }",
         _function(tmpl, "turnStepNow"),
         _function(tmpl, "drawTurnSteps"),
-        "function at(between, lifted, hand, chosen, liveEnd){"
-        "  BETWEEN = between ? {seat: 0} : null; S = {lifted: lifted, hand: hand ? [1] : []};"
+        "function at(between, lifted, hand, chosen, liveEnd, resolved){"
+        "  BETWEEN = between ? {seat: 0} : null;"
+        "  S = {lifted: lifted, hand: hand ? [1] : [], resolved: !!resolved};"
         "  CHOSEN = chosen; LIVE_END = liveEnd;"
         "  var col = {kids: []}; drawTurnSteps(col);"
         "  return {now: turnStepNow(),"
@@ -11807,9 +11816,10 @@ def test_the_panel_lists_the_turns_three_steps_and_marks_the_one_it_stands_in(tm
       fresh: at(false, false, false, false, false),
       inHand: at(false, false, true, false, false),
       lifted: at(false, true, false, false, false),
-      chosen: at(false, true, false, true, false),
-      served: at(false, true, false, false, true),
-      between: at(true, true, false, true, true)
+      picked: at(false, true, false, true, false),
+      resolved: at(false, true, false, true, false, true),
+      served: at(false, false, false, false, true),
+      between: at(true, true, false, true, true, true)
     })""")
     assert got["fresh"]["now"] == 0 and got["fresh"]["marks"] == ["live", "ahead", "ahead"], (
         "a turn nobody has touched stands at %s" % got["fresh"])
@@ -11817,9 +11827,12 @@ def test_the_panel_lists_the_turns_three_steps_and_marks_the_one_it_stands_in(tm
         assert got[name]["now"] == 1 and got[name]["marks"] == ["quiet", "live", "ahead"], (
             "%s: once an Acolyte is up the beginning is over, and this stands at %s"
             % (name, got[name]))
-    for name in ("chosen", "served"):
+    assert got["picked"]["now"] == 1 and got["picked"]["marks"] == ["quiet", "live", "ahead"], (
+        "an action picked and not yet confirmed is still the second step, and this stands at "
+        "%s" % got["picked"])
+    for name in ("resolved", "served"):
         assert got[name]["now"] == 2 and got[name]["marks"] == ["quiet", "quiet", "live"], (
-            "%s: with the action chosen the turn is at its end, and this stands at %s"
+            "%s: with the action confirmed the turn is at its end, and this stands at %s"
             % (name, got[name]))
     assert got["between"]["now"] == -1 and got["between"]["marks"] == ["ahead"] * 3, (
         "a round end is being answered and a turn step is marked: %s" % got["between"])
