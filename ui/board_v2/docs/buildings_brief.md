@@ -1062,9 +1062,9 @@ measured in the engine on that day unless it says otherwise.
 - **The recorded sow's own relocation.** Before a relocation was a step it was a node in a
   recorded sow, and that path is still in the page, reached only by the `RECORDED SOW` button
   in the left panel. Remove it, or keep it as a tool -- see "The relocation questions" below.
-- **When a hired Dormitory, Inquisition or Library is paid for.** The fee leaves when the
-  place is pressed and not when the hire mark is, so Cancel in between costs nothing. Every
-  other hire is paid at the press of its mark.
+- ~~**When a hired Dormitory, Inquisition or Library is paid for.**~~ Ruled and built on
+  1 January 2027 -- entry 13 of the Bank's list. The fee leaves at the press of the hire mark,
+  as every other hire's does.
 - **Wording not yet approved.** Two refusals -- "No duty value left for another step" and
   "Outnumbered here, and not enough silver for the cost and the action" -- the five lines a
   trade is asked in (entry 11 of the Bank's list), and the end of a served turn: "Confirm End
@@ -2197,6 +2197,36 @@ quotes the card as it read when it was pressed**, so `to the bank` in them is th
 not the board. The game's own log sentence -- "hired Chapel from the market and paid 1 wheat to
 the bank" -- is the play view's and is not changed here.
 
+**13. The three that move an acolyte are paid at the press. DONE, 1 January 2027.** The
+designer's question: "is there a good reason why these buildings do not follow our new standard
+when payment for hire is deduced?" There was not. A Dormitory, an Inquisition and a Library
+from a hired source were one step that paid the fee and named the place, so the board could
+not pay until a place was pressed, and Cancel in between cost nothing -- the last three hires
+on the board that a press of the mark did not pay for.
+
+THE ENGINE OFFERS THE HIRE ALONE, as it does for the four that trade (entry 11), to a reader
+that asks for the hires a turn can also spell. `_legal_relocation_building_hire_steps`: one
+step for each way of settling the fee that leaves somebody to move, at the end of the turn
+the move belongs to. Taken, the building is in hand -- `RELOCATION_BUILDING_IDS`, read off
+the hire's own event as a trading building is -- and its moves are a holder's, with no fee.
+The step that pays and moves in one is still offered and still accepted, for every recording
+and every player written against it; over 2,592 made hands the two steps reach exactly what
+the one step reached.
+
+| Pressed | What the board does |
+| --- | --- |
+| the hire mark, one way to pay | the fee leaves; the card reads `Hired for this turn — free to use`; the question opens |
+| the hire mark, two ways to pay | the counters are asked first, as for any hire; the answer pays and the question opens |
+| the hire mark, the Wagon Yard's bolt pressed | `Hire: no fee (Wagon Yard)`; nothing leaves; the question opens |
+| Cancel | the question closes, the building stays hired and its bolt asks again |
+| Redo turn | the fee comes back |
+| a hired Dormitory or Inquisition, and then the sow | the bolt greys: paid for and not used, which is allowed |
+
+THE BOARD KEEPS NO LIST OF WHICH CARDS THESE ARE. A hire is taken on its own where the engine
+offers it on its own (`takingStepsOn`); that a card will ask where is read off the steps that
+pay and move, which are on offer beside the hire (`asksAPlaceOnceHeld`); and when the
+position comes back the card is put on screen and asked (`goOnToTheMove`), as a trade is.
+
 **What the line says -- BUILT AS PROPOSED IN STEP 2, AND STILL YOURS TO REWORD.** Silver is an
 item of its own in the cost clause, named with what spent it; the stock the duty names comes
 first and the coin after. The wording is five entries in `geometry.py` -- `costItem`,
@@ -2289,7 +2319,7 @@ that was the whole of the fault.** Played on a served board on 31 December 2026:
 
 | Card | Held | Hired from the market |
 | --- | --- | --- |
-| Dormitory | works: the tiles holding the seat's acolytes light, one comes home | works, and the fee leaves with the step |
+| Dormitory | works: the tiles holding the seat's acolytes light, one comes home | works, and the fee left with the step -- at the press of the mark since 1 January 2027 |
 | Inquisition | works: one comes up out of the City, the eight tiles light, the tile pressed takes them | works, the same way |
 | Library | **the question opened and nothing answered it** | **the hire mark never lit** |
 

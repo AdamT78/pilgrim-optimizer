@@ -1129,6 +1129,11 @@ def _the_cards_that_trade(tmpl) -> str:
     return "\n".join([
         "if (typeof GEO === 'undefined') var GEO = {};",
         _function(tmpl, "tradeCard"),
+        # AND NOBODY HIRED ANYTHING THIS TURN, where the harness has not said otherwise. A card's
+        # terms ask it of every card now -- a card hired and not yet put to work is in hand,
+        # whether its work is a trade or a move -- and these harnesses are about cards that are
+        # for hire or already held.
+        "if (typeof hiredThisTurn === 'undefined') var hiredThisTurn = function(){ return false; };",
     ])
 
 
@@ -4374,7 +4379,8 @@ def test_a_takings_price_is_asked_on_the_counters_and_answering_it_sends_the_ste
         _function(tmpl, "takingStepsOn"), _the_bolts_rule_quiet(tmpl),
         _function(tmpl, "takingStepsLeft"),
         _function(tmpl, "takingPaysOf"),
-        "var TRADE_NEXT = null;",
+        "var TRADE_NEXT = null, MOVE_NEXT = null;",
+        _function(tmpl, "asksAPlaceOnceHeld"),
         _function(tmpl, "sendTheStep"),
         # A CARD'S OWN RELOCATION IS A STATE THE BOARD CAN BE IN, and the functions below
         # ask whether it is. Lifted from the page so the harness cannot drift from its value.
@@ -4517,7 +4523,8 @@ def test_the_step_the_mark_sends_is_the_one_that_belongs_to_the_presser(tmpl):
         _function(tmpl, "takingStepsOn"), _the_bolts_rule_quiet(tmpl),
         _function(tmpl, "takingStepsLeft"),
         _function(tmpl, "takingPaysOf"),
-        "var TRADE_NEXT = null;",
+        "var TRADE_NEXT = null, MOVE_NEXT = null;",
+        _function(tmpl, "asksAPlaceOnceHeld"),
         _function(tmpl, "sendTheStep"),
         # A CARD'S OWN RELOCATION IS A STATE THE BOARD CAN BE IN, and the functions below
         # ask whether it is. Lifted from the page so the harness cannot drift from its value.
@@ -4870,7 +4877,8 @@ def _the_wheel_as_a_ring(tmpl):
         _function(tmpl, "takingStepsOn"), _the_bolts_rule_quiet(tmpl),
         _function(tmpl, "takingStepsLeft"),
         _function(tmpl, "takingPaysOf"),
-        "var TRADE_NEXT = null;",
+        "var TRADE_NEXT = null, MOVE_NEXT = null;",
+        _function(tmpl, "asksAPlaceOnceHeld"),
         _function(tmpl, "sendTheStep"),
         _function(tmpl, "movingSteps"),
         # THE ABBEY IS ONE OF THE PLACES THIS QUESTION MAY BE ANSWERED WITH, and the only
@@ -5013,6 +5021,117 @@ def test_a_relocation_is_asked_on_the_wheel_and_the_acolyte_comes_up_to_ask_it(t
     assert got["answerApartFromTheLift"]["hand"] == 1, (
         "nobody was lifted for a step whose origin is not the tile pressed: %s"
         % (got["answerApartFromTheLift"],))
+
+
+@needs_node
+def test_the_hire_of_a_card_that_moves_an_acolyte_is_paid_first_and_then_asks_where(tmpl):
+    """Falsified by an Inquisition's fee that waits for the tile, or a hire that asks nothing.
+
+    RULED 1 JANUARY 2027: A HIRE IS PAID AT THE PRESS OF ITS MARK, FOR THESE THREE AS FOR EVERY
+    OTHER. The engine offers a hired Dormitory, Inquisition or Library two ways -- one step that
+    pays the fee and names the place, and the hire alone. The board took the first, so the fee
+    left when the place was pressed and Cancel in between cost nothing.
+
+    SO THE MARK SENDS THE HIRE ALONE, and nobody is lifted until it is paid. The position that
+    comes back has the building in hand, and the board goes straight on to what the press was
+    for: the card is put back on screen and its question is asked, exactly as a holder is asked.
+
+    AND WHICH CARDS THOSE ARE IS READ OFF THE OFFERS. Before the hire, the steps that pay and
+    move in one are on offer beside it; that one of them moves somebody is what says this card
+    will ask where.
+
+    Falsify: open the question before the fee is paid; send a step that pays and moves; go on
+    after a hire that moves nobody; go on where the hire did not take; leave the card closed;
+    drop a payment the player could have chosen.
+    """
+    pre = "\n".join(_the_wheel_as_a_ring(tmpl) + [
+        "var BUILDING_SEL = null;",
+        _function(tmpl, "goOnToTheMove"),
+        # A STEP, SPELLED THE WAY THE PAGE HOLDS ONE.
+        "function step(building, source, payment, place){"
+        "  var moves = place === undefined ? null"
+        "            : (building === 'dormitory' ? {from: place, to: 0} : {from: 0, to: place});"
+        "  return {building: building, source: source, direction: null, amount: null,"
+        "          payment: payment, selected: place === undefined ? null : place, moves: moves,"
+        "          id: building + ':' + source + ':' + payment + ':'"
+        "              + (place === undefined ? 'hire' : place)}; }",
+        # WHAT THE ENGINE OFFERS FOR A CARD ON THE MARKET: the hire alone, and the eight steps
+        # that pay and move in one, for each way the fee can be settled.
+        "function market(building, payments, alone){ var out = [];"
+        "  payments.forEach(function(pay){"
+        "    if (alone) out.push(step(building, 'market', pay));"
+        "    for (var n = 1; n <= 8; n++) out.push(step(building, 'market', pay, n)); });"
+        "  return out; }",
+        # AND WHAT IT OFFERS ONCE THE BUILDING IS IN HAND: a holder's eight, and no fee.
+        "function inHand(building){ var out = [];"
+        "  for (var n = 1; n <= 8; n++) out.push(step(building, OWN_ACTIVE, null, n));"
+        "  return out; }",
+        # THE POSITION COMING BACK: new offers, nothing carried, and the board goes on.
+        "function back(steps){ LIVE_STEPS = steps; S.hand = []; S.offers = {}; MOVE = null;"
+        "  BUILDING_SEL = null; SENT = []; var next = MOVE_NEXT; goOnToTheMove();"
+        "  var out = state(); out.next = next; out.card = BUILDING_SEL;"
+        "  out.forgotten = MOVE_NEXT; return out; }",
+    ])
+    got = _node(pre, """(function(){ var out = {};
+      // ---- ONE WAY TO PAY: the mark sends the hire, alone, and lifts nobody.
+      out.pressed = press(market('inquisition', ['wheat'], true), 'inquisition', false);
+      out.returned = back(inHand('inquisition'));
+      // ---- AND THE QUESTION THAT FOLLOWS IS A HOLDER'S: a tile sends the move, with no fee.
+      out.answered = then('d6');
+      // ---- TWO WAYS TO PAY: the counters are asked, and the answer sends that hire.
+      out.asked = press(market('inquisition', ['wheat', 'silver'], true), 'inquisition', false);
+      out.asked.step = S.step.building + ':' + S.step.payment;
+      S.step.payment = 'silver'; SENT = []; takeStepOf('inquisition', false);
+      out.paidInSilver = state();
+      // ---- A HIRE THAT DID NOT TAKE: nothing in hand comes back, and nothing is opened.
+      press(market('inquisition', ['wheat'], true), 'inquisition', false);
+      out.didNotTake = back(market('inquisition', ['wheat'], true));
+      // ---- A CARD THAT MOVES NOBODY: its hire is sent and nothing follows it -- with another
+      // card's steps that do move somebody on offer beside it, which is what a market is.
+      out.guild = press([step('guild', 'market', 'wheat')].concat(
+                          market('inquisition', ['wheat'], true)), 'guild', false);
+      out.afterGuild = back(inHand('inquisition'));
+      // ---- AND WHERE NO HIRE STANDS ALONE, NOTHING IS DROPPED: the question opens as it did,
+      // and the step its answer sends -- which pays and moves -- is followed by nothing.
+      out.noHireAlone = press(market('inquisition', ['wheat'], false), 'inquisition', false);
+      out.oldAnswer = then('d3'); out.oldAnswer.next = MOVE_NEXT;
+      return out; })()""")
+
+    # ---- THE MARK SENDS THE HIRE AND NOTHING ELSE, AND NOBODY COMES UP.
+    assert got["pressed"]["sent"] == ["turn_step inquisition:market:wheat:hire"], (
+        "the hire mark did not send the hire alone: %s" % (got["pressed"],))
+    assert got["pressed"]["open"] is None and got["pressed"]["hand"] == 0, (
+        "the question was opened before the fee was paid: %s" % (got["pressed"],))
+    # ---- AND THE POSITION THAT COMES BACK IS ASKED THE QUESTION, CARD ON SCREEN.
+    assert got["returned"]["next"] == "inquisition" and got["returned"]["forgotten"] is None, (
+        got["returned"])
+    assert got["returned"]["open"] == "inquisition" and got["returned"]["card"] == "inquisition", (
+        "the hire did not go on to the question, with its card on screen: %s"
+        % (got["returned"],))
+    assert got["returned"]["hand"] == 1 and len(got["returned"]["lit"]) == 8, got["returned"]
+    assert got["returned"]["sent"] == [], got["returned"]
+    assert got["answered"]["sent"] == ["turn_step inquisition:own_active:null:6"], (
+        "the answer to a hired card's question did not send its holder's step: %s"
+        % (got["answered"],))
+    # ---- TWO WAYS TO PAY ARE ASKED ON THE COUNTERS, and the one chosen is the hire sent.
+    assert got["asked"]["sent"] == [] and got["asked"]["step"] == "inquisition:null", (
+        "two ways to pay a hire were not asked: %s" % (got["asked"],))
+    assert got["paidInSilver"]["sent"] == ["turn_step inquisition:market:silver:hire"], (
+        "the payment chosen is not the hire sent: %s" % (got["paidInSilver"],))
+    # ---- A HIRE THAT DID NOT TAKE OPENS NOTHING.
+    assert got["didNotTake"]["open"] is None and got["didNotTake"]["card"] is None, (
+        "a question was opened for a building that is not in hand: %s" % (got["didNotTake"],))
+    assert got["didNotTake"]["forgotten"] is None, got["didNotTake"]
+    # ---- A HIRE THAT MOVES NOBODY IS FOLLOWED BY NOTHING.
+    assert got["guild"]["sent"] == ["turn_step guild:market:wheat:hire"], got["guild"]
+    assert got["afterGuild"]["next"] is None and got["afterGuild"]["open"] is None, (
+        "a Guild hired went on to another card's question: %s" % (got["afterGuild"],))
+    # ---- AND THE OLD SPELLING STILL WORKS WHERE IT IS ALL THERE IS.
+    assert got["noHireAlone"]["sent"] == [] and got["noHireAlone"]["open"] == "inquisition", (
+        "with no hire on its own the question no longer opens: %s" % (got["noHireAlone"],))
+    assert got["oldAnswer"]["sent"] == ["turn_step inquisition:market:wheat:3"], got["oldAnswer"]
+    assert got["oldAnswer"]["next"] is None, (
+        "a step that paid and moved is followed by a second question: %s" % (got["oldAnswer"],))
 
 
 def _a_librarys_steps():
@@ -22844,6 +22963,9 @@ def test_a_hire_of_a_card_that_trades_goes_on_to_its_trade(tmpl, geo):
         "var MOVE = null, TAKINGS = [];",
         _function(tmpl, "tradeCard"),
         "var TRADE_NEXT = %s;" % _decl(tmpl, "TRADE_NEXT"),
+        # AND NO CARD HERE MOVES AN ACOLYTE: what follows the hire of one has a guard of its own.
+        "var MOVE_NEXT = null, LIVE_STEPS = [];",
+        _function(tmpl, "asksAPlaceOnceHeld"),
         _function(tmpl, "sendTheStep"), _function(tmpl, "goOnToTheTrade"),
         _function(tmpl, "takeStepOf"),
         "function after(step, trades){ OPENED = []; BUILDING_SEL = null; TRADES = trades;"
@@ -22884,7 +23006,7 @@ def test_a_hire_of_a_card_that_trades_goes_on_to_its_trade(tmpl, geo):
     # place a decision's answer is taken.
     send = _code(_function(tmpl, "sendDecision"))
     assert send.index("drawTheNewPosition();") < send.index("tellTheMerchantMoved();") < (
-        send.index("goOnToTheTrade();")) < send.index("done();"), (
+        send.index("goOnToTheTrade();")) < send.index("goOnToTheMove();") < send.index("done();"), (
         "the trade is opened before the position it is asked of has been drawn:\n%s" % send)
     # AND A POSITION THAT ARRIVES PUTS DOWN WHATEVER TRADE WAS BEING PRESSED UP, before that:
     # the stocks it was counted against are not the stocks the new position holds.
@@ -22931,15 +23053,20 @@ def test_a_press_anywhere_else_puts_a_trade_down(tmpl):
 
 
 @needs_node
-def test_a_card_hired_to_trade_with_says_it_is_in_hand(tmpl, geo):
+def test_a_card_hired_and_not_yet_put_to_work_says_it_is_in_hand(tmpl, geo):
     """Falsified by a Grain Store whose fee is paid still quoting the fee, or reading as used.
 
     THE HIRE AND THE TRADE ARE TWO STEPS, so between them the card is in hand and unused. The
     row the card is drawn from describes a Grain Store on the market that the seat could
     afford, and quoted its fee -- over a bolt lit to trade with it.
 
-    Falsify: quote the fee; say it of a card that does not trade; say it once the trade is
-    made; say it of a card somebody else hired.
+    AND THE SAME FOR A CARD THAT MOVES AN ACOLYTE, whose hire is a step of its own since
+    1 January 2027: a Dormitory paid for and not yet used is in hand. The page keeps no list of
+    which cards those are -- a card this seat hired this turn, for which the engine gives no
+    reason that it is spent or in effect, is one.
+
+    Falsify: quote the fee; say it once the work is done; say it of a card the engine says is
+    in effect; say it of a card somebody else hired.
     """
     said = geo.as_dict()["lines"]["tradeHired"]
     assert said == "Hired for this turn \u2014 free to use"
@@ -22968,16 +23095,23 @@ def test_a_card_hired_to_trade_with_says_it_is_in_hand(tmpl, geo):
       anotherSeats: buildingTerms(row('grain_store', {hiredBy: 1, reason: 'already_used'})),
       notATrader: buildingTerms(row('infirmary',
                                     {hiredBy: 0, reason: 'effect_applies_for_rest_of_turn'})),
-      aHiredCardThatDoesNotTrade: buildingTerms(row('pulpit',
-                                                    {hiredBy: 0, sourceType: 'own_active'}))
+      aHiredCardThatMoves: buildingTerms(row('dormitory', {hiredBy: 0})),
+      aMoveMade: buildingTerms(row('dormitory', {hiredBy: 0, reason: 'already_used'})),
+      heldAndHiredByAnother: buildingTerms(row('dormitory',
+                                               {hiredBy: 1, sourceType: 'own_active'}))
     })""")
     assert got["hired"] == said, got["hired"]
     assert got["traded"] == "Used this turn", got["traded"]
     assert got["owned"] == "Yours \u2014 free to use", got["owned"]
     assert got["anotherSeats"] == "Used this turn", got["anotherSeats"]
     assert got["notATrader"] == "In effect for the rest of this turn", got["notATrader"]
-    assert got["aHiredCardThatDoesNotTrade"] == "Yours \u2014 free to use", (
-        got["aHiredCardThatDoesNotTrade"])
+    assert got["aHiredCardThatMoves"] == said, (
+        "a Dormitory hired and not yet used does not say it is in hand: %r"
+        % got["aHiredCardThatMoves"])
+    assert got["aMoveMade"] == "Used this turn", got["aMoveMade"]
+    assert got["heldAndHiredByAnother"] == "Yours \u2014 free to use", (
+        "a card another seat hired reads as in this seat's hand: %r"
+        % got["heldAndHiredByAnother"])
 
 
 def test_the_buildings_that_trade_are_the_engines_own(tmpl, geo):

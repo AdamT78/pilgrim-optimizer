@@ -2087,6 +2087,15 @@ leaves exactly what the Customs House alone leaves, and every other duty exactly
 Scriptorium alone leaves. The darker robe is a temporary figure, to be exchanged for an
 acolyte drawn for the purpose.
 
+**And the last three hires are paid at the press -- 1 January 2027.** A Dormitory, an
+Inquisition and a Library from a hired source were one step that paid the fee and named the
+place, so at a board the fee waited on the place. The engine offers the hire alone as well
+(`_legal_relocation_building_hire_steps`), exactly as it does for the four that trade, and the
+building is then in hand with its moves a holder's. The board takes the hire on its own where
+one stands on its own (`takingStepsOn`) and goes on to the question when the position comes
+back (`goOnToTheMove`). The step that pays and moves in one is still offered and accepted, so
+a recording replays as it was written.
+
 **And three smaller ones.** A fee nobody at the table receives goes "to the supply", where
 the card said "to the bank" beside a building called the Bank. The Dormitory's question reads
 "One Acolyte may return to the City from a Duty tile". And the Mill and the Bank at an
