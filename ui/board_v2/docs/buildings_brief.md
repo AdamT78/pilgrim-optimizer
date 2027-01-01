@@ -1078,7 +1078,13 @@ measured in the engine on that day unless it says otherwise.
   figure with its robe at 66%, and is to be exchanged for a better-looking acolyte of its own.
 - **A card says nothing about a hire moment that has gone, or has not come.** It prints its
   price over a grey mark. Waits for the building cards to be redesigned.
-- **A building paid for and not used** has no line saying so.
+- **A building paid for and not used** has no line saying so -- with one case closed on
+  1 January 2027: the card of a hired Dormitory or Inquisition that the sow has shut read
+  "Hired for this turn — free to use" over its grey bolt, and reads "Hired for this turn — not
+  used". What is still postponed: nothing on the status line says so at the moment it
+  happens; a Library hired and left alone ends with the turn unremarked; a building hired to
+  boost a duty action that is then not taken reads "In effect for the rest of this turn"; and
+  a hired trading building with nothing left to trade has not been pressed.
 - **The 24 building pictures and their engravings** -- section 13.
 
 **Built, and not right**

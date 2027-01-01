@@ -23065,13 +23065,30 @@ def test_a_card_hired_and_not_yet_put_to_work_says_it_is_in_hand(tmpl, geo):
     which cards those are -- a card this seat hired this turn, for which the engine gives no
     reason that it is spent or in effect, is one.
 
+    AND ONCE THE SOW HAS SHUT IT, IT SAYS IT WAS NOT USED. A hired Dormitory or Inquisition
+    whose bolt has gone grey with the first acolyte lifted read "free to use" over that grey
+    bolt. Only those: a card that trades may still be traded with after the sow, and a Library
+    has not reached its moment.
+
     Falsify: quote the fee; say it once the work is done; say it of a card the engine says is
-    in effect; say it of a card somebody else hired.
+    in effect; say it of a card somebody else hired; say "free to use" of a Dormitory the sow
+    has shut; say "not used" before anybody is lifted, or of a Grain Store, or of a Library.
     """
     said = geo.as_dict()["lines"]["tradeHired"]
     assert said == "Hired for this turn \u2014 free to use"
+    unused = geo.as_dict()["lines"]["hiredNotUsed"]
+    assert unused == "Hired for this turn \u2014 not used"
+    rec = json.loads((ROOT / "ui" / "board_v2" / "buildings" / "recordings"
+                      / "building_state.json").read_text(encoding="utf-8"))
     got = _node("\n".join([
-        "var GEO = %s;" % json.dumps({"lines": {"tradeHired": said, "paidOnCounters": "x"},
+        "var BUILDINGS = {hireWindowNames: %s, hireWindows: %s};"
+        % (json.dumps(rec["hire_window_names"]), json.dumps(rec["hire_windows"])),
+        "var WINDOW_BEFORE_SOW = %s;" % _decl(tmpl, "WINDOW_BEFORE_SOW"),
+        _function(tmpl, "hireWindowsOf"), _function(tmpl, "closedByTheSow"),
+        "function sown(id){ S.lifted = true; var out = buildingTerms(row(id, {hiredBy: 0}));"
+        "  S.lifted = false; return out; }",
+        "var GEO = %s;" % json.dumps({"lines": {"tradeHired": said, "hiredNotUsed": unused,
+                                                "paidOnCounters": "x"},
                                       "tradeBuildings": geo.as_dict()["tradeBuildings"],
                                       "counterBuildings": [], "players": [{"id": "p1"},
                                                                           {"id": "p2"}]}),
@@ -23079,7 +23096,7 @@ def test_a_card_hired_and_not_yet_put_to_work_says_it_is_in_hand(tmpl, geo):
         "var BUILDING_REASON_IN_EFFECT = %s;" % _decl(tmpl, "BUILDING_REASON_IN_EFFECT"),
         "var BUILDING_REASON_NO_MERCHANT_RESOURCE = %s;"
         % _decl(tmpl, "BUILDING_REASON_NO_MERCHANT_RESOURCE"),
-        "var S = {seat: 'p1', used: {}};",
+        "var S = {seat: 'p1', used: {}, lifted: false};",
         "function arrivedYet(){ return true; } function freedNow(){ return false; }",
         "function seatIndexOf(id){ return id === 'p1' ? 0 : 1; }",
         _function(tmpl, "paidOnCounters"), _function(tmpl, "hiredThisTurn"),
@@ -23098,7 +23115,9 @@ def test_a_card_hired_and_not_yet_put_to_work_says_it_is_in_hand(tmpl, geo):
       aHiredCardThatMoves: buildingTerms(row('dormitory', {hiredBy: 0})),
       aMoveMade: buildingTerms(row('dormitory', {hiredBy: 0, reason: 'already_used'})),
       heldAndHiredByAnother: buildingTerms(row('dormitory',
-                                               {hiredBy: 1, sourceType: 'own_active'}))
+                                               {hiredBy: 1, sourceType: 'own_active'})),
+      dormitorySown: sown('dormitory'), inquisitionSown: sown('inquisition'),
+      grainStoreSown: sown('grain_store'), librarySown: sown('library')
     })""")
     assert got["hired"] == said, got["hired"]
     assert got["traded"] == "Used this turn", got["traded"]
@@ -23109,6 +23128,16 @@ def test_a_card_hired_and_not_yet_put_to_work_says_it_is_in_hand(tmpl, geo):
         "a Dormitory hired and not yet used does not say it is in hand: %r"
         % got["aHiredCardThatMoves"])
     assert got["aMoveMade"] == "Used this turn", got["aMoveMade"]
+    # ---- AND THE SOW SHUTS THE TWO THAT ACT AT THE START OF A TURN, AND THE CARD SAYS SO.
+    for card in ("dormitorySown", "inquisitionSown"):
+        assert got[card] == unused, (
+            "%s: a card hired and shut by the sow still says it is free to use: %r"
+            % (card, got[card]))
+    # ---- AND NO OTHER: a trade can still be made after the sow, and a Library's moment is
+    # still to come.
+    for card in ("grainStoreSown", "librarySown"):
+        assert got[card] == said, (
+            "%s: a card the sow does not shut says it was not used: %r" % (card, got[card]))
     assert got["heldAndHiredByAnother"] == "Yours \u2014 free to use", (
         "a card another seat hired reads as in this seat's hand: %r"
         % got["heldAndHiredByAnother"])
