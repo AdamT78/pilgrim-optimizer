@@ -42,6 +42,7 @@ from pilgrim.rules.shortage import (
     seat_is_short,
 )
 from pilgrim.rules.buildings import (
+    EFFECT_AT_END_OF_TURN_BUILDING_IDS as _EFFECT_AT_END_OF_TURN_BUILDING_IDS,
     EFFECT_AT_START_OF_TURN_BUILDING_IDS,
     BUILDING_BANK as _BUILDING_BANK,
     BUILDING_CUSTOMS_HOUSE as _BUILDING_CUSTOMS_HOUSE,
@@ -53,6 +54,7 @@ from pilgrim.rules.buildings import (
     HIRE_WINDOW_END_OF_TURN,
     HIRED_MODIFIER_BUILDING_IDS as _HIRED_MODIFIER_BUILDING_IDS,
     NOT_HIRED_AT_ALL as _NOT_HIRED_AT_ALL,
+    RELOCATION_BUILDING_IDS as _RELOCATION_BUILDING_IDS,
     ROUTE_BUILDING_CLOISTERS as _ROUTE_BUILDING_CLOISTERS,
     ROUTE_BUILDING_KOGGE as _ROUTE_BUILDING_KOGGE,
     TRADE_BUILDING_IDS as _TRADE_BUILDING_IDS,
@@ -638,6 +640,11 @@ def turn_steps(
     from a hired source is one step that pays the fee and trades; asked for here, the hire is
     offered on its own as well, and the trade then comes from a building in hand. See
     `_legal_trade_building_hire_steps`.
+
+    AND THE HIRE OF A BUILDING THAT MOVES AN ACOLYTE, LIKEWISE. A relocation from a hired source
+    is one step that pays the fee and names the place; asked for here, the hire is offered on
+    its own, and the move then comes from a building in hand. See
+    `_legal_relocation_building_hire_steps`.
     """
     if state.game_over or state.phase is not TurnPhase.SOW:
         return ()
@@ -679,6 +686,9 @@ def turn_steps(
     pulpit_steps = _legal_pulpit_workforce_move_steps(state, config)
     modifier_hires = _legal_modifier_building_hire_steps(state, config)
     trade_hires = _legal_trade_building_hire_steps(state, config) if hires_for_the_turn else ()
+    relocation_hires = (
+        _legal_relocation_building_hire_steps(state, config) if hires_for_the_turn else ()
+    )
     hires_for_the_turn = (
         _legal_hire_for_the_turn_steps(state, config) if hires_for_the_turn else ()
     )
@@ -694,6 +704,7 @@ def turn_steps(
         *modifier_hires,
         *hires_for_the_turn,
         *trade_hires,
+        *relocation_hires,
         *relocations,
     )
     used = state.turn_progress.used_buildings
@@ -959,9 +970,20 @@ def _apply_building_activation_step(
         *_HIRED_MODIFIER_BUILDING_IDS,
         *_BUILDINGS_HIRED_FOR_THE_TURN,
         *_TRADE_BUILDING_IDS,
+        *_RELOCATION_BUILDING_IDS,
     ):
         raise TransitionValidationError(
             f"Unsupported parameterless building activation: {step.building_id}."
+        )
+    if step.building_id in _RELOCATION_BUILDING_IDS and (
+        state.turn_progress.resolution_committed
+        != (step.building_id in _EFFECT_AT_END_OF_TURN_BUILDING_IDS)
+    ):
+        # A HIRE AT THE END OF THE TURN ITS MOVE BELONGS TO, AND AT NO OTHER. The Dormitory and
+        # the Inquisition move an acolyte before the turn is resolved and the Library after it;
+        # a fee taken at the other end would pay for a move the turn can no longer make.
+        raise TransitionValidationError(
+            f"{step.building_id.title()} cannot be hired at this end of the turn."
         )
     if (
         step.building_id
@@ -994,7 +1016,12 @@ def _apply_building_activation_step(
         raise TransitionValidationError(f"{step.building_id.title()} is unavailable in current state.")
     if (
         step.building_id
-        in (*_HIRED_MODIFIER_BUILDING_IDS, *_BUILDINGS_HIRED_FOR_THE_TURN, *_TRADE_BUILDING_IDS)
+        in (
+            *_HIRED_MODIFIER_BUILDING_IDS,
+            *_BUILDINGS_HIRED_FOR_THE_TURN,
+            *_TRADE_BUILDING_IDS,
+            *_RELOCATION_BUILDING_IDS,
+        )
         and not _is_hired_source(source)
     ):
         raise TransitionValidationError(
@@ -1074,6 +1101,29 @@ def _apply_building_activation_step(
         if not _TRADE_OPTIONS_BY_BUILDING[step.building_id](hired, config):
             raise TransitionValidationError(
                 f"{step.building_id.title()} would have nothing to trade once its hire is paid."
+            )
+        return hired
+
+    if step.building_id in _RELOCATION_BUILDING_IDS:
+        # HIRED, AND NOT USED, as a building that trades is: the move is still to be made, and
+        # `used_buildings` is where a relocation says it has been. The building is in hand by
+        # the hire's own event; see `_hired_by_a_step_this_turn`.
+        hired = replace(
+            next_state,
+            turn_progress=replace(
+                next_state.turn_progress,
+                used_buildings=next_state.turn_progress.used_buildings
+                | (_buildings_spent_by_step(step) - {step.building_id}),
+                events=tuple(sorted(events, key=lambda event: event.action_id)),
+            ),
+        )
+        # AND A HIRE THAT LEAVES NOBODY TO MOVE IS NOT ONE THE ENGINE TAKES. A relocation from a
+        # hired source has only ever been offered where an acolyte could be moved once the fee
+        # was paid -- somebody on a duty tile for the Dormitory, somebody in the City for the
+        # other two -- and the hire on its own keeps that.
+        if not _RELOCATIONS_BY_BUILDING[step.building_id](hired, config):
+            raise TransitionValidationError(
+                f"{step.building_id.title()} would have nobody to move once its hire is paid."
             )
         return hired
 
@@ -5334,12 +5384,16 @@ def _hired_by_a_step_this_turn(
     """
     if acting_player != state.active_player:
         return False
-    if building_key in _TRADE_BUILDING_IDS:
+    if building_key in _TRADE_BUILDING_IDS or building_key in _RELOCATION_BUILDING_IDS:
         # AND A BUILDING THAT TRADES IS IN HAND FROM ITS HIRE. `used_buildings` cannot be asked:
         # for these four a name there means the trade has been made. The hire's own event says
         # it was hired, on either side of the duty action -- a trade may be made after it as
         # well as before. What ends it is the trade, and that is `used_buildings`' to say where
         # a step is offered or taken; nothing here has to say it a second time.
+        #
+        # AND THE THREE THAT MOVE AN ACOLYTE ARE IN HAND THE SAME WAY, for the same reason: a
+        # name in `used_buildings` means the move has been made. Which end of the turn the move
+        # belongs to is the relocation's own to refuse, and it does.
         return building_key in state.turn_progress.hired_buildings
     return (
         building_key in _BUILDINGS_HIRED_FOR_THE_TURN
@@ -5426,6 +5480,43 @@ def _legal_inquisition_relocation_steps(
     )
 
 
+def _legal_relocation_building_hire_steps(
+    state: GameState,
+    config: GameConfig,
+) -> tuple[BuildingActivationStep, ...]:
+    """The hire of a building that moves an acolyte, as a step of its own, paid when it is taken.
+
+    ONE STEP FOR EACH WAY OF SETTLING THE FEE THAT LEAVES SOMEBODY TO MOVE, exactly as a building
+    that trades is hired: the ways come from `_hire_payment_states`, and which of them leave a
+    move is asked by taking the hire and looking, through the function that applies it, so the
+    offer and the refusal cannot come apart.
+
+    AT THE END OF THE TURN THE MOVE BELONGS TO. The Dormitory and the Inquisition before the
+    turn is resolved, the Library after it -- and that too is the applying function's to say,
+    so all three are asked and the ones at the wrong end are turned away there.
+
+    AND ONLY A HIRE. A seat that holds the building, or has hired it this turn, has nothing to
+    take and nothing to pay; it is turned away by the function that applies one.
+    """
+    steps: list[BuildingActivationStep] = []
+    for building_id in sorted(_RELOCATION_BUILDING_IDS):
+        source = _activatable_building_source(state, config, building_key=building_id)
+        if source is None:
+            continue
+        for hire_source, _state_after_hire in _hire_payment_states(state, config, source):
+            step = BuildingActivationStep(
+                building_id=building_id,
+                source=_hired_building_source_label(hire_source),
+                hire_payment=_building_source_hire_payment(hire_source),
+            )
+            try:
+                _apply_building_activation_step(state, config, step)
+            except TransitionValidationError:
+                continue
+            steps.append(step)
+    return tuple(steps)
+
+
 def _library_end_turn_targets(config: GameConfig) -> tuple[int | str, ...]:
     return (*config.duty_positions(), _LIBRARY_ABBEY_TARGET)
 
@@ -5449,6 +5540,17 @@ def _legal_library_relocation_steps(
         if state_after_hire.player_vector(state.active_player)[city_position] > 0
         for target in _library_end_turn_targets(config)
     )
+
+
+# EACH RELOCATING BUILDING'S OWN MOVES, BY NAME, for the one place that asks "could this building
+# move anybody from here": the hire that must leave somebody to move.
+_RELOCATIONS_BY_BUILDING: dict[
+    str, Callable[[GameState, GameConfig], tuple[BuildingRelocationStep, ...]]
+] = {
+    "dormitory": _legal_dormitory_relocation_steps,
+    "inquisition": _legal_inquisition_relocation_steps,
+    "library": _legal_library_relocation_steps,
+}
 
 
 def _relocate_one_acolyte_in_mancala_vector(

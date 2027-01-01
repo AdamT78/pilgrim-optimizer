@@ -862,6 +862,19 @@ Cloisters runtime behavior:
   - if both are hired, total hire payment is two Merchant resources
   - selected Duty must still be an actual non-omitted non-city Duty placement
 
+Hire as a step of its own (Dormitory, Inquisition, Library), 1 January 2027:
+
+- a relocation from a hired source is still one committed step that pays the fee and names the
+  place; `turn_steps(..., hires_for_the_turn=True)` also offers the hire alone, as a
+  `BuildingActivationStep`, one for each way of settling the fee
+- the hire alone is offered, and accepted, only where it leaves somebody to move, and only at
+  the end of the turn the move belongs to: before the turn is resolved for the Dormitory and
+  the Inquisition, after it for the Library
+- taken, the building is in hand for the rest of the turn -- read off the hire's own
+  `BUILDING_HIRED` event -- and its relocation steps are offered from `own_active` with no fee
+- it is marked used by the move and not by the hire, so a building hired and never used is
+  paid for and leaves the turn free to be taken and ended
+
 Dormitory runtime behavior:
 
 - optional start-turn relocation prefix on a normal full-turn action

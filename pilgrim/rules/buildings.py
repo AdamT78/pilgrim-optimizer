@@ -172,6 +172,23 @@ TRADE_BUILDING_IDS: frozenset[str] = frozenset(
     {"brewery", "grain_store", "indulgences", "stone_yard"}
 )
 
+# AND THE THREE WHOSE EFFECT IS ONE ACOLYTE MOVED, WHICH ASKS A PLACE.
+#
+# THE LAST THREE WHOSE FEE WAS NOT PAID AT THE PRESS THAT TOOK THEM. A Dormitory, an Inquisition
+# and a Library are used through a relocation step, and from a hired source that one step paid
+# the fee and moved the acolyte -- so at a board the fee waited on the place being named, and
+# the question could be put down in between for nothing. Ruled 1 January 2027, for these as for
+# the four that trade: the hire is a step of its own, and the move follows from a building then
+# in hand. "Is there a good reason why these buildings do not follow our new standard?" There
+# was not; it was how the step had been built.
+RELOCATION_BUILDING_IDS: frozenset[str] = (
+    EFFECT_AT_START_OF_TURN_BUILDING_IDS | EFFECT_AT_END_OF_TURN_BUILDING_IDS
+)
+
+# BOTH KINDS, FOR THE ONE QUESTION THEY SHARE: a building hired in a step and not yet put to the
+# work that spends it is in hand, and is neither "already used" nor still for hire.
+HIRED_BEFORE_ITS_WORK_BUILDING_IDS: frozenset[str] = TRADE_BUILDING_IDS | RELOCATION_BUILDING_IDS
+
 # A PERMITTER'S EFFECT IS A PERMISSION, NOT AN ACT. Using one does not spend it: it widens what
 # the rest of the turn may do, so a second look must find it still in effect rather than already
 # used. That is the whole difference between the two reasons this file can now give.
@@ -973,7 +990,7 @@ def building_ability_in_turn(
     if building_key not in buildings_with_spent_turn_abilities(state):
         return source
     if (
-        building_key in TRADE_BUILDING_IDS
+        building_key in HIRED_BEFORE_ITS_WORK_BUILDING_IDS
         and building_key not in state.turn_progress.used_buildings
     ):
         # HIRED, AND ITS TRADE STILL TO MAKE. A building that trades is spent by its trade and
@@ -981,6 +998,9 @@ def building_ability_in_turn(
         # in hand. "Already used" here told a player the Grain Store they had just paid for was
         # spent, over a bolt lit to trade with it. Usable, and nothing more to pay: the lookup
         # above may call the fee unaffordable now that it has been paid.
+        #
+        # AND THE SAME FOR THE THREE THAT MOVE AN ACOLYTE, whose hire is a step of its own too:
+        # spent by the move and not by the fee.
         return replace(source, usable=True, reason="")
     reason = used_building_ability_reason(building_key)
     if (

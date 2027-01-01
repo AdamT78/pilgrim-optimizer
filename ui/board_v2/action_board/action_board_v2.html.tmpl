@@ -4747,8 +4747,42 @@ function sendTheStep(step){
   // across the send because the trade is asked of the position that comes back.
   TRADE_NEXT = (step.source !== OWN_ACTIVE && tradeCard(buildingById(step.building)))
              ? step.building : null;
+  // AND THE HIRE OF A CARD THAT MOVES AN ACOLYTE GOES STRAIGHT ON TO ITS QUESTION, for the same
+  // reason: the press was for what the card does, and the fee is the first half of it.
+  // A STEP THAT MOVES NOBODY, ON A CARD THAT HAS STEPS THAT DO, is the hire alone and nothing
+  // else: a holder's own steps on such a card all move somebody.
+  MOVE_NEXT = (!step.moves && asksAPlaceOnceHeld(step.building)) ? step.building : null;
   sendDecision("turn_step", step.id);
   return true;
+}
+
+//: THE CARD WHOSE QUESTION FOLLOWS THE HIRE JUST SENT, or null. See sendTheStep.
+var MOVE_NEXT = null;
+
+// WHETHER A CARD'S WORK IS A PLACE TO NAME, READ OFF WHAT IS ON OFFER FOR IT NOW. Before the hire
+// the engine also offers the steps that pay and move in one; that one of them moves somebody is
+// what says this card will ask where. The board keeps no list of which cards those are.
+function asksAPlaceOnceHeld(id){
+  for (var i = 0; i < LIVE_STEPS.length; i++)
+    if (LIVE_STEPS[i].building === id && LIVE_STEPS[i].moves) return true;
+  return false;
+}
+
+// AND THE QUESTION IS OPENED ON THE POSITION THE HIRE LEFT, with the card put back on screen, as
+// a trade is and for goOnToTheTrade's reasons. The building is in hand there, so the question is
+// the one its holder is asked: the places light, and for the two that send somebody out of the
+// City an acolyte comes up. Where the hire did not take there is nothing to open.
+//
+// AND IT CAN BE PUT DOWN, AS ANY QUESTION CAN -- but the fee stays paid. The building is hired
+// for the turn and its bolt asks again; Redo turn is what takes a hire back.
+function goOnToTheMove(){
+  var id = MOVE_NEXT;
+  MOVE_NEXT = null;
+  if (!id) return;
+  var left = takingStepsLeft(id, true);
+  if (!movingSteps(left).length) return;
+  BUILDING_SEL = id;
+  openTheMove(id, true, left);
 }
 
 //: THE CARD WHOSE TRADE FOLLOWS THE HIRE JUST SENT, or null. See sendTheStep.
@@ -5737,7 +5771,10 @@ function buildingTerms(b){
   // is paid and the row goes on quoting one, because the position it describes has a Grain
   // Store on the market. The seat has it already, for this turn. After the trade the row says
   // used, and the line above has said so.
-  if (tradeCard(b) && hiredThisTurn(b, S.seat)) return GEO.lines.tradeHired;
+  // HIRED IN A STEP OF ITS OWN AND ITS WORK STILL TO DO: a card that trades, and a card that
+  // moves an acolyte. The engine gives no reason for it -- neither used nor in effect, which
+  // are answered above -- so a card this seat hired this turn that reaches this line is in hand.
+  if (hiredThisTurn(b, S.seat)) return GEO.lines.tradeHired;
   // AND "THE MERCHANT NAMES NO HIRE RESOURCE" IS NOT THE LAST WORD FOR A SEAT WITH A WAGON YARD,
   // which hires for nothing whatever the Merchant names. Unpressed, the line says where to
   // press; pressed, it is a hire at no fee and is said below with the others.
@@ -12898,7 +12935,16 @@ function takingStepsOn(id, mine){
     if (!standsUnderTheBolt(one)) continue;
     out.push(one);
   }
-  return out;
+  // AND A HIRE IS TAKEN ON ITS OWN WHERE THE ENGINE OFFERS IT ON ITS OWN. A Dormitory, an
+  // Inquisition or a Library from a hired source is offered two ways: one step that pays the
+  // fee and names the place, which is how a recording spells it, and the hire alone, with the
+  // move to follow from a building in hand. The board takes the second -- ruled 1 January
+  // 2027, a hire is paid at the press of its mark -- so the steps that also move somebody are
+  // left for the readers they were written for. Where no hire stands alone, nothing is dropped
+  // -- which is every holder's card, whose steps either all move somebody or none does.
+  var alone = [];
+  for (i = 0; i < out.length; i++) if (!out[i].moves) alone.push(out[i]);
+  return alone.length ? alone : out;
 }
 
 // WHETHER A STEP IS ONE THE PLAYER HAS ASKED FOR, as far as the free hire goes.
@@ -18428,6 +18474,8 @@ function sendDecision(kind, decisionId){
         tellTheMerchantMoved();
         // AND A HIRE THAT WAS THE FIRST HALF OF A TRADE GOES ON TO THE SECOND.
         goOnToTheTrade();
+        // AND A HIRE THAT WAS THE FIRST HALF OF A MOVE GOES ON TO THE QUESTION.
+        goOnToTheMove();
         done();
       });
     });
