@@ -8737,12 +8737,20 @@ function newLiveBuilding(){
 // NO TURN ORDER, WHICH IS NOT AN OMISSION. Play passes to the next seat and wraps, so the order
 // is the start player written the long way -- the same fact twice, one line apart. See
 // rules/timing.py, where the next seat is the only rule there is about it.
-// WHERE THE TURN STANDS, AS ONE OF ITS THREE STEPS -- or -1 when nobody's turn is running.
+// WHERE THE TURN STANDS, AS ONE OF ITS FOUR STEPS -- or -1 when nobody's turn is running.
 //
-// THREE FACTS ABOUT THE TURN SO FAR, asked in the order they happen. The beginning lasts until
-// the first Acolyte is lifted; the sow and the choice of an action are one step, because
-// nothing a building does separates them for a player; and the end is the turn with its action
-// CONFIRMED. See TURN_STEPS in geometry.py.
+// FOUR, SO THAT EACH HIRE WINDOW BELONGS TO EXACTLY ONE OF THEM. The beginning lasts until the
+// first Acolyte is lifted TO SOW; the sow lasts until the last one is down, and nothing can be
+// hired during it; Action Selection is the board after the sow, where whatever boosts an action
+// is hired before the action is selected; and the end is the turn with its action CONFIRMED.
+// See TURN_STEPS in geometry.py. The sow and the selection were one step at first, which put
+// the stretch where no building can be hired and the stretch where most can under one heading.
+//
+// LIFTED FOR THE SOW, AND NOT A HAND THAT HOLDS SOMEBODY. A Dormitory return carries an Acolyte
+// too, before the sow, and that is the beginning of the turn and not the sow -- S.lifted is the
+// fact that tells them apart, for the reason its own note gives. And the sow is over when
+// sowDone() says so, not when the hand is empty: with the Cloisters the hand empties a tile
+// early and the board is still asking whether to step one further.
 //
 // CONFIRMED AND NOT CHOSEN, WHICH THIS GOT WRONG WHEN IT WAS WRITTEN. It marked the end the
 // moment a Duty Action or a Tithe was picked -- committable() -- and a pick is not the end of
@@ -8752,12 +8760,12 @@ function newLiveBuilding(){
 // game behind the page, says the same thing as S.resolved.
 function turnStepNow(){
   if (BETWEEN) return -1;
-  if (LIVE_END || S.resolved) return 2;
-  if (S.lifted || (S.hand && S.hand.length)) return 1;
-  return 0;
+  if (LIVE_END || S.resolved) return 3;
+  if (!S.lifted) return 0;
+  return sowDone() ? 2 : 1;
 }
 
-// THE TURN'S THREE STEPS, BESIDE THE ROUND'S STANDING FACTS.
+// THE TURN'S FOUR STEPS, BESIDE THE ROUND'S STANDING FACTS.
 //
 // DRESSED AS THE ROUND END'S STEPS, because they are the same kind of thing: a sequence, with
 // one of them live. The block, the heading, the line under it and the gold bar down the side of

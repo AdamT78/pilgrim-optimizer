@@ -11755,44 +11755,58 @@ def test_the_seats_row_of_answers_says_it_is_the_seats(tmpl):
     assert got["box"]["presses"] == 3, got["box"]
 
 
-def test_the_panel_lists_the_turns_three_steps_and_marks_the_one_it_stands_in(tmpl, gen):
+def test_the_panel_lists_the_turns_four_steps_and_marks_the_one_it_stands_in(tmpl, gen):
     """Falsified by a turn step marked at the wrong moment, or by no step marked at all.
 
-    THE BUILDINGS GO BY THREE MOMENTS AND THE BOARD NEVER SAID WHICH ONE IT WAS. Dormitory and
-    Inquisition act before an Acolyte is lifted and the Kogge and Cloisters are hired there;
-    whatever boosts an action is hired before the action is chosen; the Library acts after. A
-    bolt or a hire mark going grey was how a player learned a moment had passed, with nothing
-    on the board to say which.
+    THE BUILDINGS GO BY MOMENTS OF THE TURN AND THE BOARD NEVER SAID WHICH ONE IT WAS. A bolt or
+    a hire mark going grey was how a player learned a moment had passed, with nothing on the
+    board to say which.
 
-    THREE FACTS, IN ORDER. The beginning lasts until the first lift; the sow and the choice of
-    an action are one step; the end is the turn with its action CONFIRMED, which a served turn
-    says as LIVE_END and a turn walked on a recording as `S.resolved`. Between turns -- a round
-    end being answered -- no step is marked, because nobody's turn is running.
+    FOUR STEPS, SO THAT EACH HIRE WINDOW BELONGS TO EXACTLY ONE. The beginning lasts until the
+    first Acolyte is lifted to sow: Dormitory and Inquisition act there and the Kogge and
+    Cloisters are hired there. The sow lasts until the last Acolyte is down, and nothing can be
+    hired during it. Action Selection is the board after the sow, where whatever boosts an
+    action is hired before the action is selected. The end is the turn with its action
+    CONFIRMED, which a served turn says as LIVE_END and a turn walked on a recording as
+    `S.resolved`. Between turns -- a round end being answered -- no step is marked.
+
+    THE SOW AND THE SELECTION WERE ONE STEP AT FIRST, and that one step held both the stretch
+    where no building can be hired and the stretch where most can.
 
     A PICK IS NOT THE END. This first marked the end the moment a Duty Action or a Tithe was
     chosen, before the confirm was pressed, and was reported from the first game it was played
     in: the action had not happened and the panel said the turn was at its end.
 
+    AND A HAND THAT HOLDS SOMEBODY IS NOT THE SOW. A Dormitory return carries an Acolyte before
+    the sow, and that is the beginning of the turn -- `S.lifted` is what says the Acolytes were
+    picked up TO SOW. Nor is an empty hand the end of the sow: with the Cloisters the hand
+    empties early and the board is still asking, which `sowDone()` knows.
+
     AND IT IS DRESSED AS THE ROUND END'S STEPS ARE, with the record's own classes: live for the
     step the turn stands in, quiet for the ones behind it, ahead for the ones to come.
 
-    Falsify: mark the end when an action is picked and not yet confirmed; let a hand in the air
-    count as the beginning; mark a step during a round end; write the names into the page.
+    Falsify: mark the end when an action is picked and not yet confirmed; count a return being
+    carried as the sow; end the sow when the hand is empty; mark a step during a round end;
+    write the names into the page.
     """
     steps = gen.G.as_dict()["turnSteps"]
+    assert [step["key"] for step in steps] == ["beginning", "sow", "action_selection", "end"]
     assert [step["name"] for step in steps] == [
-        "Beginning of turn", "Sow & Action Selection", "End of turn"], steps
+        "Beginning of turn", "Sow", "Action Selection", "End of turn"], steps
     assert [step["line"] for step in steps] == [
-        "Before the Acolytes are picked up", "Sow, then a Duty Action or a Tithe",
-        "After the action is confirmed"], steps
+        "Before the Acolytes are picked up", "Pick up Acolytes and sow",
+        "Select a Duty Action or a Tithe", "After the action is confirmed"], steps
     pre = "\n".join([
         "var GEO = %s;" % json.dumps({"turnSteps": steps}),
-        "var BETWEEN = null, LIVE_END = false, CHOSEN = false,"
+        "var BETWEEN = null, LIVE_END = false, CHOSEN = false, SOWN = false,"
         "    S = {lifted: false, hand: [], resolved: false};",
         # A PICK, WHICH THE PAGE CAN ASK ABOUT AND THIS MUST NOT. Stubbed so that a turnStepNow
         # that went back to asking it would get an answer -- and mark the end too early -- rather
         # than throw, which would fail for a reason that says nothing.
         "function committable(){ return CHOSEN; }",
+        # AND WHETHER THE SOW HAS ANYTHING LEFT TO ASK, which is the page's own question and is
+        # not the same as an empty hand -- so the two are set apart here.
+        "function sowDone(){ return SOWN; }",
         "function el(tag, cls, css, parent){"
         " var node = {tag: tag, cls: cls || '', kids: [], text: '', dataset: {}};"
         " Object.defineProperty(node, 'textContent',"
@@ -11801,10 +11815,10 @@ def test_the_panel_lists_the_turns_three_steps_and_marks_the_one_it_stands_in(tm
         " return node; }",
         _function(tmpl, "turnStepNow"),
         _function(tmpl, "drawTurnSteps"),
-        "function at(between, lifted, hand, chosen, liveEnd, resolved){"
-        "  BETWEEN = between ? {seat: 0} : null;"
-        "  S = {lifted: lifted, hand: hand ? [1] : [], resolved: !!resolved};"
-        "  CHOSEN = chosen; LIVE_END = liveEnd;"
+        "function at(o){"
+        "  BETWEEN = o.between ? {seat: 0} : null;"
+        "  S = {lifted: !!o.lifted, hand: o.hand ? [1] : [], resolved: !!o.resolved};"
+        "  CHOSEN = !!o.chosen; LIVE_END = !!o.liveEnd; SOWN = !!o.sown;"
         "  var col = {kids: []}; drawTurnSteps(col);"
         "  return {now: turnStepNow(),"
         "          marks: col.kids.map(function(b){ return b.cls.replace('rpblock ', ''); }),"
@@ -11813,28 +11827,32 @@ def test_the_panel_lists_the_turns_three_steps_and_marks_the_one_it_stands_in(tm
         "            return k.cls + ':' + k.text; }); })}; }",
     ])
     got = _node(pre, """({
-      fresh: at(false, false, false, false, false),
-      inHand: at(false, false, true, false, false),
-      lifted: at(false, true, false, false, false),
-      picked: at(false, true, false, true, false),
-      resolved: at(false, true, false, true, false, true),
-      served: at(false, false, false, false, true),
-      between: at(true, true, false, true, true, true)
+      fresh: at({sown: true}),
+      returnCarried: at({hand: true, sown: false}),
+      inHand: at({lifted: true, hand: true, sown: false}),
+      stillAsking: at({lifted: true, hand: false, sown: false}),
+      sown: at({lifted: true, sown: true}),
+      picked: at({lifted: true, sown: true, chosen: true}),
+      resolved: at({lifted: true, sown: true, chosen: true, resolved: true}),
+      served: at({sown: true, liveEnd: true}),
+      between: at({between: true, lifted: true, sown: true, chosen: true, liveEnd: true,
+                   resolved: true})
     })""")
-    assert got["fresh"]["now"] == 0 and got["fresh"]["marks"] == ["live", "ahead", "ahead"], (
-        "a turn nobody has touched stands at %s" % got["fresh"])
-    for name in ("inHand", "lifted"):
-        assert got[name]["now"] == 1 and got[name]["marks"] == ["quiet", "live", "ahead"], (
-            "%s: once an Acolyte is up the beginning is over, and this stands at %s"
-            % (name, got[name]))
-    assert got["picked"]["now"] == 1 and got["picked"]["marks"] == ["quiet", "live", "ahead"], (
-        "an action picked and not yet confirmed is still the second step, and this stands at "
-        "%s" % got["picked"])
-    for name in ("resolved", "served"):
-        assert got[name]["now"] == 2 and got[name]["marks"] == ["quiet", "quiet", "live"], (
-            "%s: with the action confirmed the turn is at its end, and this stands at %s"
-            % (name, got[name]))
-    assert got["between"]["now"] == -1 and got["between"]["marks"] == ["ahead"] * 3, (
+    want = {0: ["live", "ahead", "ahead", "ahead"], 1: ["quiet", "live", "ahead", "ahead"],
+            2: ["quiet", "quiet", "live", "ahead"], 3: ["quiet", "quiet", "quiet", "live"]}
+    def stands(name, step, why):
+        assert got[name]["now"] == step and got[name]["marks"] == want[step], (
+            "%s: %s, and this stands at %s" % (name, why, got[name]))
+    stands("fresh", 0, "a turn nobody has touched is at its beginning")
+    stands("returnCarried", 0, "an Acolyte carried home by a Dormitory is not the sow")
+    stands("inHand", 1, "with Acolytes picked up to sow the turn is in its sow")
+    stands("stillAsking", 1, "a sow still asking where to go is not over because the hand is "
+                             "empty")
+    stands("sown", 2, "with the last Acolyte down the turn is at Action Selection")
+    stands("picked", 2, "an action picked and not yet confirmed is still Action Selection")
+    stands("resolved", 3, "with the action confirmed the turn is at its end")
+    stands("served", 3, "a served turn the engine has taken is at its end")
+    assert got["between"]["now"] == -1 and got["between"]["marks"] == ["ahead"] * 4, (
         "a round end is being answered and a turn step is marked: %s" % got["between"])
     assert got["fresh"]["keys"] == [step["key"] for step in steps], got["fresh"]["keys"]
     assert got["fresh"]["words"] == [["rpbhead:" + step["name"], "rpbline:" + step["line"]]
@@ -11848,6 +11866,18 @@ def test_the_panel_lists_the_turns_three_steps_and_marks_the_one_it_stands_in(tm
         "the panel no longer draws the turn's steps while a round is played:\n%s" % facts)
     assert facts.index("drawRoundFacts(") < facts.index("drawTurnSteps("), (
         "the turn's steps are drawn before the round's facts, which puts them on the left")
+    # AND ALL OF THEM FIT THE PANEL, which is a sum for the reason the record's is: every line
+    # has a stated height. A heading and a line each, one gap between, under the header.
+    rules = _panel_rules(tmpl)
+    pad = [_px(v) for v in rules[".rpanel"]["padding"].split()]
+    inner = (gen.G.as_dict()["panel"]["height"] - pad[0] - pad[2]
+             - _px(rules[".rphead"]["height"]) - _px(rules[".rpanel"]["gap"]))
+    each = _px(rules[".rpbhead"]["line-height"]) + _px(rules[".rpbline"]["line-height"])
+    deep = (_px(rules[".rpturn"]["padding-top"]) + len(steps) * each
+            + (len(steps) - 1) * _px(rules[".rpturn"]["gap"]))
+    assert inner - deep >= _px(rules[".rpbline"]["line-height"]), (
+        "the turn's %d steps are %g deep in %g, which leaves less than a line"
+        % (len(steps), deep, inner))
 
 
 def test_the_panel_is_as_tall_as_its_record_and_the_stack_hangs_one_gap_under_it(gen):

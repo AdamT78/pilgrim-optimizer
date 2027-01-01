@@ -881,12 +881,16 @@ stylesheet and runs everywhere. `tests/test_round_end_panel_fits.py` is the olde
 ten of its cases were already failing before the panel changed — they read page names that no
 longer exist — and it is skipped in CI for the same reason, so nothing reports it.
 
-**While a round is played the panel also lists the turn's three steps** — Beginning of turn, Sow &
+**While a round is played the panel also lists the turn's four steps** — Beginning of turn, Sow,
 Action Selection, End of turn — beside the round's standing facts, and marks the one the turn
-stands in (`turnStepNow`, wording in `TURN_STEPS`). They are the three moments the buildings'
-windows close on: the first lift ends the beginning, and an action confirmed begins the end — a
-Duty Action or a Tithe picked and not yet confirmed is still the second step. Until
-this stood there, a bolt or hire mark going grey was the only sign a moment had passed.
+stands in (`turnStepNow`, wording in `TURN_STEPS`). There are four so that each hire window
+belongs to exactly one: the beginning, until the first Acolyte is lifted to sow (Dormitory,
+Inquisition, Kogge, Cloisters, the trades); the sow, during which nothing can be hired; Action
+Selection, from the last Acolyte put down, where whatever boosts an action is hired before the
+action is selected; and the end, once the action is confirmed (Library, Guild). A Duty Action or a
+Tithe selected and not yet confirmed is still Action Selection, and the hire marks of that step
+have already closed at the selection. Until this stood there, a bolt or hire mark going grey was
+the only sign a moment had passed.
 
 The opening has two steps and gives each its own column, so Setup Sow stands beside Start Player
 rather than under its answers.
