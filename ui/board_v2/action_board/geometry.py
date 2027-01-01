@@ -1660,6 +1660,10 @@ LINES = {
     # AND WHAT THE CARD OF A TRADING BUILDING SAYS ONCE ITS HIRE IS PAID AND ITS TRADE NOT YET
     # MADE, in the place it quoted the fee. An owner's says "Yours -- free to use".
     "tradeHired": "Hired for this turn \u2014 free to use",
+    # AND WHAT IT SAYS ONCE THE SOW HAS SHUT IT. A Dormitory or an Inquisition hired and then
+    # left alone while the acolytes went up: the fee is paid, the bolt is grey, and "free to
+    # use" over a grey bolt is the card contradicting itself. Ruled 1 January 2027.
+    "hiredNotUsed": "Hired for this turn \u2014 not used",
     # WHAT THE BANK'S HOLDER READS ON ITS CARD, in the place every other card of theirs says
     # "free to use". The corner is empty -- the Bank is paid with on the player's own counters --
     # so the card says where.

@@ -5774,7 +5774,14 @@ function buildingTerms(b){
   // HIRED IN A STEP OF ITS OWN AND ITS WORK STILL TO DO: a card that trades, and a card that
   // moves an acolyte. The engine gives no reason for it -- neither used nor in effect, which
   // are answered above -- so a card this seat hired this turn that reaches this line is in hand.
-  if (hiredThisTurn(b, S.seat)) return GEO.lines.tradeHired;
+  //
+  // AND ONE THE SOW HAS SHUT SAYS SO. The bolt of a hired Dormitory or Inquisition greys with the
+  // first acolyte lifted -- closedByTheSow -- and the line under it went on reading "free to
+  // use". Paying for a building and not using it is allowed; the card saying the opposite of
+  // its own corner is not. Only this case: a card that trades can still be traded with later
+  // in the turn, and a Library has not reached its moment.
+  if (hiredThisTurn(b, S.seat))
+    return closedByTheSow(b) ? GEO.lines.hiredNotUsed : GEO.lines.tradeHired;
   // AND "THE MERCHANT NAMES NO HIRE RESOURCE" IS NOT THE LAST WORD FOR A SEAT WITH A WAGON YARD,
   // which hires for nothing whatever the Merchant names. Unpressed, the line says where to
   // press; pressed, it is a hire at no fee and is said below with the others.
