@@ -3697,7 +3697,7 @@ def cards():
     return m
 
 
-def test_every_committed_card_still_redraws_byte_for_byte(cards, tmp_path):
+def test_every_committed_card_still_redraws_pixel_for_pixel(cards, tmp_path):
     """The registry is the only record of what each batch of art was actually asked for.
 
     A card is an INPUT that was handed to an image model, and the sculpts on file were generated
@@ -3705,10 +3705,31 @@ def test_every_committed_card_still_redraws_byte_for_byte(cards, tmp_path):
     becomes an orphan -- a file nothing in the repo can account for -- and the provenance in
     CARDS quietly becomes a claim rather than a fact. This is the test that keeps it a fact.
 
-    It is also the guard on the one subtlety in the drawing code: the first card's wall is
-    24/360 of the base width, which in floating point is 24.000000000000004 rather than 24, and
-    rounding it is what keeps that card's pixels where they were.
+    THE DRAWING CODE ROUNDS THE FIRST CARD'S WALL, which is 24/360 of the base width and comes
+    out of floating point as 24.000000000000004 rather than 24. This docstring used to say the
+    test guards that rounding. It does not, and did not when it compared bytes: measured on
+    2 January 2027 with Pillow 13, on both machines, the three cards redraw identically with
+    the rounding taken out. The rounding is left where it is; it is simply not held here.
+
+    THE PICTURE AND NOT THE FILE. This compared the written file with the committed one byte for
+    byte, which held a second thing nobody meant to hold: how one build of one compressor packs
+    a PNG. On 2 January 2027 the engine lane went red on a change that touched neither the
+    generator nor the cards -- the machine had a Pillow whose PNG writer packs the same pixels
+    into different bytes. Measured: all three cards redraw with no pixel out of place, 35162
+    bytes against the 34372 on file. And it is not only the version: the same Pillow 13.0.0
+    writes the committed bytes on an arm64 machine and other bytes on x86-64, so no pin would
+    have made "byte for byte" true everywhere.
+
+    SO IT IS THE PICTURE THAT IS COMPARED, AFTER THE FILE HAS BEEN WRITTEN AND READ BACK: the
+    size, the mode and every pixel. That is everything an image model was handed. It goes
+    through the generator's own save so that a card written in another mode, or cropped on the
+    way to disk, still fails.
+
+    Falsify: move one line of the drawing by a pixel; change one colour by one level; write
+    the card in another mode or at another size.
     """
+    Image = pytest.importorskip("PIL.Image", reason="Pillow is needed to read the cards")
+    ImageChops = pytest.importorskip("PIL.ImageChops")
     refs = ROOT / "ui" / "assets-gothic" / "references"
     checked = 0
     for spec in cards.CARDS:
@@ -3718,8 +3739,14 @@ def test_every_committed_card_still_redraws_byte_for_byte(cards, tmp_path):
         out = tmp_path / spec["name"]
         cards.card(wall_ratio=spec["wall"],
                    dimension_wall=spec["dimension_wall"]).save(out)
-        assert out.read_bytes() == committed.read_bytes(), (
-            "%s no longer redraws to the committed file" % spec["name"])
+        with Image.open(out) as drawn, Image.open(committed) as filed:
+            assert (drawn.size, drawn.mode) == (filed.size, filed.mode), (
+                "%s is redrawn as %s %s and is on file as %s %s"
+                % (spec["name"], drawn.size, drawn.mode, filed.size, filed.mode))
+            moved = ImageChops.difference(drawn, filed).getbbox()
+            assert moved is None, (
+                "%s no longer redraws to the committed picture: pixels differ inside %s"
+                % (spec["name"], moved))
         checked += 1
     assert checked >= 2, "only %d card(s) on file -- this guard is not guarding anything" % checked
 
