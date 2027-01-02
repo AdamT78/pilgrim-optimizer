@@ -442,6 +442,8 @@ def _building_ability_status_text(source: Any) -> str:
         owner_name = _building_ability_party_name(source.owner)
         owner = f" by {owner_name}" if owner_name else ""
         return f"Cannot be hired: this building was donated{owner}."
+    if reason == BuildingAbilityReason.NOT_HIRED_AT_ALL:
+        return "Cannot be hired."
     if reason == BuildingAbilityReason.INSUFFICIENT_RESOURCE:
         payee = _building_ability_party_name(source.payable_to)
         if source.hire_cost > 0 and source.hire_resource is not None and payee:

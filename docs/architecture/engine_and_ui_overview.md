@@ -2146,7 +2146,10 @@ decides which words are marks and `drawMarked` on the page draws them, so the pa
 resource. `fillBuildingCard` fills the card and the probe that measures whether any card would
 overflow, so the two cannot come apart. A fee nobody at the table receives no longer names the
 supply; the Wagon Yard's card says "Cannot be hired" (`notForHire`, read from the payload's
-`not_hired_at_all`); the Confession Box's price says when. A picture filed under
+`not_hired_at_all`); the Confession Box's price says when. The engine's description of a Wagon
+Yard the seat does not hold was corrected the same day: `building_ability_source` answers
+`unavailable` with `BuildingAbilityReason.NOT_HIRED_AT_ALL` and no price, where it used to
+describe a hire at the Merchant's price that the transition never offered. A picture filed under
 `ui/board_v2/buildings/pictures/` stands behind its building's card (`bundled_pictures`), and a
 card with none is laid out the same way on its own ground.
 

@@ -2268,8 +2268,12 @@ mock-ups at the panel's own 607 × 306 before anything was built. What a card sa
 - **The Wagon Yard says "Cannot be hired"** to every seat but its holder, in grey, and carries
   no hire mark. The engine has said so in `not_hired_at_all` since the rule was made; the page
   did not read it, and the card quoted the Merchant's price in gold over a mark that no moment
-  would light. *The engine's own row for a Wagon Yard on the market still reads as a hire at
-  that price; the rule beside the row is what never offers it.*
+  would light. **And the engine's own description was corrected with it.**
+  `building_ability_source` described a Wagon Yard on the market, or in another seat's hand, as
+  a hire at the Merchant's price -- only the transition knew it was never offered. It answers
+  `unavailable` with the reason `not_hired_at_all` and no price now, so the board's row and the
+  play view's sentence ("Cannot be hired.") say what the rule says. The page still asks the
+  rule and not the row, because every recording written before this holds the old row.
 - **The Confession Box's price says "(at end of round)"**, and its card has no hire mark, as
   before: it is hired by answering the round end's question.
 - **The press** is the duty plate it always was, on the card's own margins now (22 in, 10 up).

@@ -13162,9 +13162,10 @@ def test_the_frames_line_says_only_what_the_names_colour_cannot(tmpl):
         " strangePayee: buildingTerms(b({sourceType: 'live_market_hire',"
         "                                hireResource: 'wheat', hireCost: 2,"
         "                                payableTo: 'the_abbot', payableToSeat: null})),"
-        # ---- THE TWO CARDS WHOSE HIRE IS NOT AN ORDINARY ONE. Each in the rows the engine
-        # really writes for it: a Wagon Yard on the market reads as a hire at the Merchant's
-        # price, and the rule beside the row is what never offers it.
+        # ---- THE TWO CARDS WHOSE HIRE IS NOT AN ORDINARY ONE. The Wagon Yard in the rows the
+        # engine wrote for it until 2 January 2027, which every older recording still holds: a
+        # hire at the Merchant's price, which only the rule beside the row never offered. The
+        # row it writes now -- unavailable, with no price -- is the last case.
         " neverHired: buildingTerms(b({sourceType: 'live_market_hire', hireResource: 'wheat',"
         "                              hireCost: 1, payableTo: 'bank', id: 'wagon_yard'})),"
         " neverHiredAnothers: buildingTerms(b({sourceType: 'opponent_active_hire',"
@@ -13174,6 +13175,8 @@ def test_the_frames_line_says_only_what_the_names_colour_cannot(tmpl):
         " neverHiredWaiting: buildingTerms(b({liveRound: 9, sourceType: 'unavailable',"
         "                                     id: 'wagon_yard'})),"
         " neverHiredDonated: buildingTerms(b({donated: true, id: 'wagon_yard'})),"
+        " neverHiredAsTheEngineSaysNow: buildingTerms(b({sourceType: 'unavailable',"
+        "     reason: 'not_hired_at_all', hireCost: 0, id: 'wagon_yard'})),"
         " roundEnd: buildingTerms(b({sourceType: 'live_market_hire', hireResource: 'wheat',"
         "                            hireCost: 1, payableTo: 'bank', id: 'confession_box'})),"
         " roundEndAnothers: buildingTerms(b({sourceType: 'opponent_active_hire',"
@@ -13226,6 +13229,8 @@ def test_the_frames_line_says_only_what_the_names_colour_cannot(tmpl):
     assert said["neverHiredOwn"] == "Yours \u2014 free to use", said["neverHiredOwn"]
     assert said["neverHiredWaiting"] == "Arrives in round 9", said["neverHiredWaiting"]
     assert said["neverHiredDonated"] == "", said["neverHiredDonated"]
+    assert said["neverHiredAsTheEngineSaysNow"] == "Never hired", (
+        said["neverHiredAsTheEngineSaysNow"])
     # AND A CARD HIRED OUTSIDE A TURN SAYS WHEN, AFTER ITS PRICE AND AFTER WHO IS PAID.
     assert said["roundEnd"] == "Hire cost: {wheat} (at round end)", said["roundEnd"]
     assert said["roundEndAnothers"] == "Hire cost: {wheat} to Player 2 (at round end)", (
@@ -17836,10 +17841,10 @@ def test_only_a_line_the_player_may_act_on_is_gold(tmpl):
     allowed = _code(_function(tmpl, "canBeHad"))
     assert "b.usable" in allowed and "b.payableWith" in allowed, (
         "whether a card may be had no longer reads both of the engine's answers:\n%s" % allowed)
-    # AND A CARD THAT IS NEVER HIRED MAY NOT BE HAD, WHATEVER ITS ROW SAYS. The engine's row for
-    # a Wagon Yard on the market reads usable at the Merchant's price; the rule beside it is
-    # what never offers the hire, and "Cannot be hired" in gold would be the board saying yes
-    # and no in one line.
+    # AND A CARD THAT IS NEVER HIRED MAY NOT BE HAD, WHATEVER ITS ROW SAYS. A row written before
+    # 2 January 2027 reads a Wagon Yard on the market as usable at the Merchant's price; the
+    # rule beside it is what never offered the hire, and "Cannot be hired" in gold would be the
+    # board saying yes and no in one line.
     assert "!notForHire(b)" in allowed, (
         "a card that is never hired can be had on the strength of its row:\n%s" % allowed)
 
@@ -31126,6 +31131,11 @@ def test_a_card_that_is_never_hired_has_no_hire_mark_and_is_not_gold(tmpl):
     engine says so to the board in `not_hired_at_all`. The page read the other two answers to
     "when may this be hired" and not this one, so the card quoted the Merchant's price in gold
     over a grey mark that no moment would ever light.
+
+    THE ROWS BELOW ARE THE OLD ONES ON PURPOSE. The engine's own description of that card was
+    corrected the same day -- tests/test_a_building_never_hired_is_described_so.py -- and a
+    row written since carries no price. Every recording made before then still does, so the
+    page asks the rule and is held to the harder case.
 
     ONE QUESTION, ASKED IN THREE PLACES: what the foot says, whether that is gold, and whether
     the corner carries a hire mark. And never of the seat that holds the card, whose bolt it is.

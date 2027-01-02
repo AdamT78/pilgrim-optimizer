@@ -5628,9 +5628,14 @@ function notHiredAtAll(b){
 
 // AND WHETHER THAT IS WHAT THIS SEAT IS LOOKING AT: a card that is never hired, and not theirs.
 // Asked in three places -- what the card's foot says, whether that is gold, and whether its
-// corner carries a hire mark -- so it is one function and the three cannot come apart. THE
-// ROW ITSELF DOES NOT SAY IT: the engine's row for a Wagon Yard on the market still reads as a
-// hire at the Merchant's price, and it is the rule beside the row that never offers it.
+// corner carries a hire mark -- so it is one function and the three cannot come apart.
+//
+// ASKED OF THE RULE AND NOT OF THE ROW, because a row may be older than the rule's telling of
+// it. Until 2 January 2027 the engine described a Wagon Yard on the market as a hire at the
+// Merchant's price, usable where the seat could pay, and only the rule beside the row never
+// offered it. The engine describes it as unavailable now -- `not_hired_at_all`, with no price
+// -- but every recording and every saved game written before then still holds the old row,
+// and this has to read those as well.
 function notForHire(b){
   return notHiredAtAll(b) && b.sourceType !== "own_active";
 }
