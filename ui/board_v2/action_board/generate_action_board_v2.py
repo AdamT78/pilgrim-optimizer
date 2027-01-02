@@ -1311,48 +1311,88 @@ def sow_labels(found: list) -> None:
         rec["label"] = name if seen[name] == 1 else "%s (on %s)" % (name, rec["scenario"])
 
 
-# THE RESOURCE TOKENS THE CATALOGUE WRITES, AND THE WORDS THIS BOARD SAYS INSTEAD.
+# THE RESOURCE TOKENS THE CATALOGUE WRITES, AND WHAT A CARD ON THIS BOARD DRAWS FOR THEM.
 #
 # ONE PLACE, AND IT IS THIS ONE. configs/buildings.json is read by the play view, the tooltips
 # and the setup generator as well as by this board, and it writes `{wheat}` because those
-# readers draw a picture for it. The buildings frame has no symbols in it by decision, so the
-# substitution happens where the catalogue is read rather than in the page -- which keeps the
-# page free of a table of resource names it would otherwise have to keep in step.
+# readers draw a picture for it. This board draws one too, since 2 January 2027 -- and only
+# where the sentence counts the resource. "+1 {stone}" is a number and the stone's own icon;
+# "A 3rd {wheat} must be held" is a sentence about wheat and keeps the word. That is the
+# designer's rule for a card, and it is decided here, where the catalogue is read, so the page
+# is handed a sentence that already says which of its resources are marks.
 #
-# AND THE CATALOGUE KEEPS ITS TOKENS, WHICH WAS TRIED THE OTHER WAY AND REVERSED. They were
-# taken out on the reasoning that this frame says resources in words and the braces were noise;
-# tests/test_play_view_clicks.py then failed, and the assertion it failed on is the reason to
-# keep them. `{stone}` in a building's text becomes a glyph in the play view's tooltip drawn by
-# the SAME renderer the player board uses for a stone the player is holding, and the test holds
-# the two against each other element for element. The token is not formatting -- it is what
-# couples a building's words to the mark on the board.
+# IT USED TO TAKE EVERY BRACE OFF, because the card had no symbols in it by decision. The
+# decision was reversed with the card's redesign; what stays is the reason the catalogue keeps
+# its tokens at all. `{stone}` in a building's text becomes a glyph in the play view's tooltip
+# drawn by the SAME renderer the player board uses for a stone the player is holding, and
+# tests/test_play_view_clicks.py holds the two against each other element for element. The
+# token is not formatting -- it is what couples a building's words to the mark on the board.
 #
-# SO THE TWO SURFACES DISAGREE ON PURPOSE and this function is where they are reconciled: the
-# catalogue carries the token, the play view draws the mark, and this board spells the word.
-#
-# AND THERE IS NO TABLE OF WORDS HERE, which was the first attempt and was wrong. A map from
-# `wheat` to "wheat" is a second place for the board's resource names to live, and this file
-# already has a guard against exactly that -- resources are READ on this board, never placed.
-# The token carries its own word between the braces, so taking the braces off is the whole
-# substitution and there is nothing left to keep in step.
+# AND THERE IS NO TABLE OF WORDS HERE. A map from `wheat` to "wheat" is a second place for the
+# board's resource names to live, and this file already has a guard against exactly that --
+# resources are READ on this board, never placed. The token carries its own word between the
+# braces, so taking the braces off is the whole substitution where a word is wanted.
 #
 # AN UNKNOWN TOKEN STOPS THE BUILD rather than being stripped to a bare word. The keys come
 # from the wheel's own layout, so a token outside them means the catalogue and this board have
-# come apart about what a resource is -- and a frame that quietly printed the key would hide
-# that until somebody read a card closely.
+# come apart about what a resource is -- and a card that quietly printed the key would hide
+# that until somebody read it closely.
+#
+# AND A DUTY ACTION THE SENTENCE NAMES WEARS THAT ACTION'S OWN ICON, before its name. The
+# catalogue writes the name in plain words -- "when Devotion is activated" -- because no other
+# reader of it draws anything there, so the mark is made here: every name a duty tile's box
+# carries in duty_text.json, wherever a card's sentence says it. WHAT IS MARKED IS AN ACTION
+# AND NOT A TILE. "The Taxation Duty" is the tile the Merchant visits and the tile a majority
+# is claimed on; it shares its name with the one action on it, and it is told apart by the
+# word the catalogue always puts after a tile.
+#
+# THE MARK CARRIES THE NAME, as `{duty:slot|Name}`, so the page can keep the icon and the name
+# on one line and can say the sentence in words without looking anything up.
 
 
-def _in_words(description: str) -> str:
-    """`{wheat}` -> `wheat`. Any other token stops the build."""
-    def word(found):
-        key = found.group(1)
+def _action_marks() -> dict:
+    """Every action a duty tile offers, by the name its box carries: name -> `duty:slot`."""
+    said = assets.duty_text()
+    out: dict = {}
+    for slug, _name, _deg in G.DUTIES:
+        for slot in G.ACTIONS:
+            box = said[slug].get(slot)
+            if not box or not box.get("name"):
+                continue
+            if box["name"] in out:
+                raise SystemExit(
+                    "duty_text.json calls two boxes %r (%s and %s:%s), so a card naming it "
+                    "could not say which icon it means." % (box["name"], out[box["name"]],
+                                                            slug, slot))
+            out[box["name"]] = "%s:%s" % (slug, slot)
+    return out
+
+
+def _marked(description: str) -> str:
+    """A card's sentence as the page draws it: counted resources and named actions are marks.
+
+    `+1 {stone}` stays as it is written and the page draws the number and the icon. A resource
+    the sentence does not count loses its braces and is a word. An action's name becomes
+    `{duty:slot|Name}`. Any other token stops the build.
+    """
+    def resource(found):
+        key = found.group(2)
         if key not in TITHE_KEYS:
             raise SystemExit(
                 "configs/buildings.json writes {%s} and this board knows %s. Either the "
                 "catalogue has a resource the wheel does not, or the wheel's layout has been "
                 "renamed under it." % (key, ", ".join(TITHE_KEYS)))
-        return key
-    return re.sub(r"\{(\w+)\}", word, description)
+        return found.group(0) if found.group(1) else key
+    out = re.sub(r"([+\-]?\d+ )?\{(\w+)\}", resource, description)
+    # AND A SENTENCE THAT OPENED ON A TOKEN STILL OPENS ON A CAPITAL. The Bank's begins with its
+    # coin, and a token carries its key in the lower case every key is written in.
+    out = out[:1].upper() + out[1:]
+    marks = _action_marks()
+    # THE LONGEST NAME FIRST, so a name that begins another is not found inside it. AND WHOLE
+    # WORDS ONLY, outside any token already made, and never the tile: see the note above.
+    names = "|".join(re.escape(name) for name in sorted(marks, key=len, reverse=True))
+    return re.sub(r"(?<![\w{:|])(%s)(?![\w}|])(?! Duty\b)" % names,
+                  lambda found: "{%s|%s}" % (marks[found.group(1)], found.group(1)), out)
 
 
 # WHICH CHAIR THE ENGINE MEANS BY `player_two`.
@@ -1383,19 +1423,23 @@ def catalogue_cards() -> dict:
     payload was a file this build reads. A served game arrives after the build has finished and
     would have had no names at all.
 
-    WHAT IT DOES, IN WORDS AND NOT IN TOKENS, and still spelled out here. The catalogue writes
-    `{wheat}` because the play view draws a picture for it; this frame has no symbols in it at
-    all, by decision -- see the brief's section 5 -- so the tokens are resolved where the
-    catalogue is read. Putting it on the page would move a refusal (an unknown token stops the
-    build) into a place that cannot stop anything.
+    WHAT IT DOES, AS THE CARD DRAWS IT, and still worked out here. The catalogue writes
+    `{wheat}` for a resource and plain words for a duty action; a card draws an icon for a
+    resource the sentence counts and for an action it names -- see `_marked` -- and the marks
+    are made where the catalogue is read. Putting it on the page would move a refusal (an
+    unknown token stops the build) into a place that cannot stop anything.
     """
     cat = json.loads(BUILDINGS_CATALOGUE.read_text(encoding="utf-8"))["catalogue"]
     return {entry["id"]: {"name": entry["name"],
-                          "text": _in_words(entry["description"]),
+                          "text": _marked(entry["description"]),
                           # AND WHAT IT COSTS TO PUT UP. The level is not carried with it: across
                           # all 24 the stone cost IS the level, so the two are one number and the
                           # one in the player's own units is the one worth drawing.
                           "stone": int(entry["stone_cost"]),
+                          # AND THE SAME COST AS THE CARD DRAWS IT, one stone for each one owed.
+                          # Written here, in the catalogue's own token, because the page may
+                          # not name a resource: it is handed a sentence and draws its marks.
+                          "cost": "{stone}" * int(entry["stone_cost"]),
                           # AND WHAT GIVING IT AWAY IS WORTH, which is the other half of a
                           # building's price and the one a donation is about. Two, four and six
                           # by level -- and carried rather than doubled on the page, because the
@@ -1721,6 +1765,9 @@ def build() -> tuple[str, list]:
     # AND ONE PICTURE PER SEASON, FOR THE PANEL TO STAND ON. None of them has to exist: a season
     # with nothing filed leaves the panel the ground it already had, and says so in a note.
     seasons, seanotes = assets.bundled_seasons()
+    # AND ONE PICTURE PER BUILDING, FOR ITS CARD TO STAND ON, on the same terms: none of the 24
+    # has to exist, and a card with nothing filed keeps the ground it always had.
+    pictures, picnotes = assets.bundled_pictures()
     figure, figure_vars = hood.as_dict(), ""
     if ACOLYTE == "friar":
         layers, anotes = bundled_acolyte()
@@ -1761,7 +1808,7 @@ def build() -> tuple[str, list]:
     names, nnotes = tithe_names()
     films, fnotes = bundled_films()
     notes += (snotes + xnotes + dnotes + cnotes + tnotes + nnotes + fnotes + mnotes
-              + enotes + seanotes)
+              + enotes + seanotes + picnotes)
     notes += kinotes + orbitnotes
 
     # THE BACKDROP IS NOT BUNDLED, because v2 does not draw it. It was the valley the ribbon of
@@ -1812,7 +1859,7 @@ def build() -> tuple[str, list]:
         "__DUTIES__": json.dumps(duties),
         "__CONTROLS__": json.dumps(assets.control_text()),
         "__IMAGES__": json.dumps({**art, **cold, **charcoal, **seals, **controls, **tithe,
-                                  **engravings, **seasons, **drawn_names}),
+                                  **engravings, **seasons, **pictures, **drawn_names}),
         # AND THE FACE THE OTHER HALF OF THAT SWITCH SETS THEM IN. Not an image, so not in the
         # table above: it is a font, and the page declares it once in an @font-face.
         "__NAMEFACE__": assets.names_face(),

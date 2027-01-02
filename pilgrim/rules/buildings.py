@@ -371,6 +371,7 @@ class BuildingAbilityReason(StrEnum):
     NOT_LIVE = "not_live"
     NOT_SELECTED = "not_selected"
     DONATED = "donated"
+    NOT_HIRED_AT_ALL = "not_hired_at_all"
     INSUFFICIENT_RESOURCE = "insufficient_resource"
     MERCHANT_RESOURCE_NONE = "merchant_resource_none"
     END_OF_TURN_NOT_REACHED = "end_of_turn_not_reached"
@@ -871,6 +872,8 @@ def building_ability_source(
         building_key=building_key,
     )
     if opponent_owner is not None:
+        if building_key in NOT_HIRED_AT_ALL:
+            return _never_hired_source(building_key, owner=opponent_owner)
         return _hired_source(
             state,
             config,
@@ -891,6 +894,8 @@ def building_ability_source(
                 usable=False,
                 reason=BuildingAbilityReason.NOT_LIVE,
             )
+        if building_key in NOT_HIRED_AT_ALL:
+            return _never_hired_source(building_key, owner=None)
         return _hired_source(
             state,
             config,
@@ -906,6 +911,36 @@ def building_ability_source(
         source_type="unavailable",
         usable=False,
         reason=BuildingAbilityReason.NOT_SELECTED,
+    )
+
+
+def _never_hired_source(building_key: str, *, owner: str | None) -> BuildingAbilitySource:
+    """What a seat that does not hold it is told about a building that is never hired.
+
+    THE RULE WAS IN ONE PLACE AND THE DESCRIPTION IN ANOTHER, AND THEY DISAGREED. The transition
+    has skipped every building in `NOT_HIRED_AT_ALL` since that set was made, so no turn and no
+    step hires a Wagon Yard. This lookup knew nothing of it: it answered a Wagon Yard on the
+    market, or in another seat's hand, as it answers any building -- a hire at the Merchant's
+    price, usable where the seat could pay. So a board or a view drawn from the lookup quoted a
+    price for a hire the game never offers. The board found it: a card reading "Hire: 1 wheat"
+    in gold over a hire mark that no moment would light.
+
+    UNAVAILABLE, WITH A REASON OF ITS OWN, AND NO PRICE. Not `insufficient_resource` and not
+    `merchant_resource_none`: those are refusals about price, which the Wagon Yard's free hire
+    lifts for other buildings and which a later round or a fuller purse would lift here. This
+    one is about the building and nothing lifts it, so it names no resource, no cost and no
+    payee -- there is no fee to describe.
+
+    THE SEAT THAT HOLDS IT IS NOT ASKED THIS. `own_active` is answered before either branch that
+    reaches here, and a building that has not arrived says so first: "not live yet" is the
+    truer thing to say of a card nobody can use at all.
+    """
+    return BuildingAbilitySource(
+        building_key=building_key,
+        source_type="unavailable",
+        owner=owner,
+        usable=False,
+        reason=BuildingAbilityReason.NOT_HIRED_AT_ALL,
     )
 
 

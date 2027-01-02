@@ -4048,6 +4048,94 @@ def test_a_season_with_no_picture_filed_is_a_note_and_not_a_hole():
             "%s has no picture and the build said nothing about it: %s" % (missing, notes))
 
 
+def test_a_building_with_no_picture_filed_is_a_note_and_not_a_hole():
+    """None of the 24 is required, and the board generates without any of them.
+
+    THE CARD WAS BUILT BEFORE THE ART EXISTS, on the seasons' own terms: it reads correctly on
+    its own dark ground and the pictures will arrive one at a time. A bundler that insisted on
+    them would mean no board could be generated until the last was delivered.
+
+    AND THE BUILDING IS READ OFF THE FILE'S NAME, so the key the page asks for --
+    `picture:<id>` -- is one the catalogue holds. A picture filed under a name no building has
+    would be bundled and never asked for.
+
+    Falsify: raise on a missing folder; return silently when nothing is bundled; bundle a
+    picture under a key the catalogue does not hold.
+    """
+    assets = _load("board_assets")
+    out, notes = assets.bundled_pictures()
+    assert isinstance(out, dict), "the bundler no longer answers with a bundle"
+    catalogue = {entry["id"] for entry in json.loads(
+        (ROOT / "configs" / "buildings.json").read_text(encoding="utf-8"))["catalogue"]}
+    for key in out:
+        assert key.startswith("picture:") and key[len("picture:"):] in catalogue, (
+            "a picture bundled itself as %r, which is no building's card" % key)
+        assert out[key].startswith("data:image/"), (
+            "%s is not inlined, so the page would ask the filesystem for it" % key)
+    if not out:
+        assert any("card keeps its own ground" in note for note in notes), (
+            "no building has a picture and the build said nothing about it: %s" % notes)
+    page = TMPL.read_text(encoding="utf-8")
+    assert 'IMAGES["picture:" + b.id]' in page, (
+        "the page no longer looks a card's picture up by the key it is bundled under")
+    gen = (TOOL / "generate_action_board_v2.py").read_text(encoding="utf-8")
+    assert "pictures, picnotes = assets.bundled_pictures()" in gen and "**pictures," in gen, (
+        "the generator no longer hands the page the pictures it bundles")
+    assert "+ picnotes" in gen, "what the bundler says about a missing picture is not printed"
+
+
+def test_a_buildings_picture_is_found_by_its_name_and_gated_by_the_record(tmp_path):
+    """Falsified by a picture bundled under a key the page never asks for.
+
+    NO PICTURE IS FILED YET, so the test above can only say the bundler copes with none. This
+    one files two versions of one building's picture and another building's with no record, in
+    a folder of its own, and reads what the bundler makes of them.
+
+    AND A FOLDER WITH NOTHING IN IT SAYS SO, which is not the same branch as no folder at all:
+    the folder will exist from the day the first picture is filed and removed again.
+
+    Falsify: key a picture by anything but `picture:<id>`; let an older version win; bundle a
+    file the record does not name, or leave it out without saying so; say nothing about a
+    folder that holds no picture.
+    """
+    Image = pytest.importorskip("PIL.Image", reason="Pillow is needed to write a picture")
+    assets = _load("board_assets")
+    folder = tmp_path / "buildings" / "pictures"
+    folder.mkdir(parents=True)
+    for name, ink in (("building_mill_picture_v01.webp", (200, 0, 0)),
+                      ("building_mill_picture_v02.webp", (0, 200, 0)),
+                      ("building_well_picture_v01.webp", (0, 0, 200)),
+                      ("notes.txt", None)):
+        if ink is None:
+            (folder / name).write_text("not a picture", encoding="utf-8")
+        else:
+            Image.new("RGB", (400, 200), ink).save(folder / name)
+    record = tmp_path / "attribution.json"
+    record.write_text(json.dumps({"files": {
+        "buildings/pictures/building_mill_picture_v01.webp": {},
+        "buildings/pictures/building_mill_picture_v02.webp": {}}}), encoding="utf-8")
+    real = (assets.PICTURE_DIR, assets.ATTRIB_FILE)
+    assets.PICTURE_DIR, assets.ATTRIB_FILE = folder, record
+    try:
+        out, notes = assets.bundled_pictures()
+        newest = assets._inline(folder / "building_mill_picture_v02.webp",
+                                assets._season_size(folder / "building_mill_picture_v02.webp"),
+                                "WEBP", {"quality": assets.SEASON_WEBP_Q})
+        bare = tmp_path / "bare"
+        bare.mkdir()
+        assets.PICTURE_DIR = bare
+        nothing, said = assets.bundled_pictures()
+    finally:
+        assets.PICTURE_DIR, assets.ATTRIB_FILE = real
+    assert nothing == {} and any("card keeps its own ground" in note for note in said), (
+        "a folder with no picture in it bundled %s and said %s" % (nothing, said))
+    assert sorted(out) == ["picture:mill"], "the bundle is %s" % sorted(out)
+    assert out["picture:mill"] == newest, "an older version of the Mill's picture won"
+    assert any("building_well_picture_v01.webp" in note and "left out" in note
+               for note in notes), (
+        "a picture with no attribution entry was left out and not named: %s" % notes)
+
+
 def test_the_season_stands_behind_the_panel_and_the_scrim_is_the_boards():
     """The picture is ground, and the words are legible because the board says so.
 

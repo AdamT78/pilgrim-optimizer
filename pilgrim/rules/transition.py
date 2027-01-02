@@ -8955,7 +8955,7 @@ def _refuse_a_mill_waiver_the_seat_cannot_hold(
 ) -> None:
     """The Mill waives the SPENDING and not the HOLDING, and this is where that is enforced.
 
-    THE CARD SAYS THE WHEAT IS HELD. "Alms and Ordination Duties do not expend wheat if the player
+    THE CARD SAYS THE WHEAT IS HELD. "Alms, Ordain and Mission do not expend wheat if the player
     holds up to 2 wheat. A 3rd wheat must be held and spent if a 3rd action is taken." So the seat
     shows the wheat and keeps it; what the Mill saves is the spending of it.
 

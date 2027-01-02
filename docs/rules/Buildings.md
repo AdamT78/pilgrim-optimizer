@@ -741,6 +741,10 @@ Wagon Yard source behavior in this engine scope:
 - own active Wagon Yard -> usable
 - live market Wagon Yard -> Wagon Yard effect not generated
 - opponent active Wagon Yard -> Wagon Yard effect not generated
+- and neither is a hire: the Wagon Yard is in `NOT_HIRED_AT_ALL`, so for a seat that does not
+  hold it `building_ability_source` answers `unavailable` with the reason `not_hired_at_all`
+  and no price (corrected 2 January 2027; it used to describe a hire at the Merchant's price
+  that no turn or step offered)
 - donated/not-live Wagon Yard -> unavailable
 
 Target selection rule:

@@ -52,6 +52,7 @@ SFX_DIR = BOARD / "sfx"
 BACKDROP_DIR = BOARD / "backdrop"
 CONTROL_DIR = BOARD / "controls" / "icons"
 ENGRAVING_DIR = BOARD / "buildings" / "engravings"
+PICTURE_DIR = BOARD / "buildings" / "pictures"
 SEASON_DIR = BOARD / "seasons"
 MANIFEST = BOARD / "metadata" / "action_board.json"
 
@@ -710,6 +711,57 @@ def bundled_seasons() -> tuple[dict, list]:
     if missing:
         notes.append("no picture for %s, so the round panel keeps its own ground in %s"
                      % (", ".join(missing), "them" if len(missing) > 1 else "it"))
+    return out, notes
+
+
+def bundled_pictures() -> tuple[dict, list]:
+    """One picture per building, to stand behind its card in the round panel.
+
+    THE SEASONS' OWN ARRANGEMENT, FOR THE SAME BOX. A card fills the panel a season's picture
+    stands behind, so a building's picture is cut to the same height, capped at the same width
+    and inlined at the same quality, and the page crops it to the panel with `cover`. About two
+    to one is the shape that loses nothing.
+
+    NONE OF THE 24 IS REQUIRED. The card was built before any of this art exists and reads
+    correctly on its own dark ground: the words stand at its foot either way, so a picture
+    arriving changes what is behind them and moves nothing.
+
+    THE BUILDING IS READ OFF THE NAME, as an engraving's is:
+    `buildings/pictures/building_mill_picture_v01.webp`. The newest version wins by being
+    filed, and a file with no attribution entry is left out and NAMED.
+
+    AND THE NOTE IS ONE LINE HOWEVER MANY ARE MISSING. Four seasons are worth naming each;
+    two dozen buildings with no picture yet would bury every other note the build prints.
+    """
+    try:
+        import PIL  # noqa: F401
+    except ImportError:
+        return {}, ["Pillow is not installed, so no building pictures are built in and every "
+                    "card keeps its own ground"]
+    if not PICTURE_DIR.is_dir():
+        return {}, ["no buildings/pictures/ folder at %s, so every card keeps its own ground"
+                    % PICTURE_DIR]
+    rec: dict = {}
+    if ATTRIB_FILE.is_file():
+        rec = json.loads(ATTRIB_FILE.read_text(encoding="utf-8")).get("files", {})
+    want = image_suffixes()
+    notes: list = []
+    found: dict = {}
+    for f in sorted(PICTURE_DIR.glob("building_*_picture_v*")):
+        if not f.is_file() or f.suffix.lower() not in want:
+            continue
+        key = f.name[len("building_"):f.name.index("_picture_v")]
+        found[key] = f                       # sorted ascending, so _v03 beats _v02
+    out: dict = {}
+    for key, f in sorted(found.items()):
+        rel = "buildings/pictures/%s" % f.name
+        if rel not in rec:
+            notes.append("%s: no attribution entry, left out" % rel)
+            continue
+        out["picture:%s" % key] = _inline(f, _season_size(f), "WEBP",
+                                          {"quality": SEASON_WEBP_Q})
+    if not out:
+        notes.append("no building pictures were bundled, so every card keeps its own ground")
     return out, notes
 
 

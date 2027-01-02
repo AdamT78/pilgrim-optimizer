@@ -1362,30 +1362,81 @@ body.measuring #canvaskeys{display:block}
   .bsite.last-chance .bname{text-decoration:underline;text-decoration-style:dotted;
     text-underline-offset:3px}}
 
-/* ===== A BUILDING'S WORDS, IN THE ROUND PANEL ==============================================
+/* ===== A BUILDING'S CARD, IN THE ROUND PANEL ===============================================
    OPAQUE, NOT A VEIL. At 93% a nun read through the build cost, so the card is solid and
    whatever the panel would otherwise be drawing is simply not drawn.
-   THEY USED TO STAND IN THE DUTY FRAME ON THE SITE'S OWN SIDE, which took a rule about which
+   IT USED TO STAND IN THE DUTY FRAME ON THE SITE'S OWN SIDE, which took a rule about which
    frame a site answers in, a lending arrangement for the two duties whose second frame is
    hidden, and two places on the board where a card could appear. All of that went with the
-   move; `inset:0` now fills the round panel, which is wider than a frame was. */
-.binfo{position:absolute;inset:0;z-index:16;background:#0c0b09;padding:18px 20px 16px;
+   move; `inset:0` now fills the round panel.
+   AND IT KEEPS THE PANEL'S OWN MARGINS, ten and twenty-two, so a building's name begins where
+   the round's title does and the card reads as the panel showing something else rather than as
+   a sheet laid over it. geometry.py's BUILDINGS_PAD_X and _Y place the press on the same two
+   numbers, and a guard holds the three to each other.
+   THREE BANDS, AND THE MIDDLE ONE IS THE PICTURE'S. The name and the way out stand at the top,
+   in the height the panel's own header has. The sentence, a rule and the foot stand at the
+   bottom -- `margin-top:auto` on the sentence is what puts them there -- and what is left
+   between is where a building's picture shows. A card with no picture filed is laid out the
+   same way on the card's own ground, so a picture arriving moves nothing. */
+.binfo{position:absolute;inset:0;z-index:16;background:#0c0b09;padding:10px 22px 10px;
   color:var(--ink);font-family:Georgia,serif;font-weight:400;font-size:var(--word-size);
-  line-height:1.5;display:flex;flex-direction:column;gap:10px;pointer-events:auto}
-/* THE NAME IS THE ONE THING IN HERE THAT IS NOT ONE OF THE SMALL WORDS, so it is the one thing
-   that carries a size. */
-.bititle{font:700 21px/1.2 Georgia,serif}
-/* AND THE OTHER THREE SAY NOTHING ABOUT SIZE. The effect, the terms and the build cost are the
-   same kind of thing as a site's go-live round -- small type under a name -- and they are told
-   apart by colour, which already means something here. They inherit the one size from `.binfo`;
-   the 15, 14 and 14 they each used to name were three values that nothing distinguished except
-   that they had been arrived at separately. */
-.bibody{max-width:460px}
-/* THE BUILD COST IS THE DIMMEST OF THE THREE, which is the colour doing the work the one size
-   no longer does: effect, terms and cost are told apart by hue and not by type size. The terms
-   take theirs in the drawing, because whether they are gold is the engine's answer. */
-.bicost{color:#6f6758}
-.biclose{position:absolute;top:8px;right:10px;width:26px;height:26px;padding:0;
+  line-height:22px;display:flex;flex-direction:column;pointer-events:auto}
+/* THE PICTURE IS GROUND, AND THE WORDS ARE LEGIBLE BECAUSE THE BOARD SAYS SO -- the season
+   pictures' rule, for the same reason: a painting dark enough under the sentence today is a
+   painting somebody repaints tomorrow. Two falls of shade and neither touches the middle: one
+   under the name, one under the sentence and the foot, deepest where the smallest type is. */
+.bipic{position:absolute;inset:0;z-index:0;pointer-events:none;
+  background-size:cover;background-position:center}
+.bipic::after{content:"";position:absolute;inset:0;background:
+  linear-gradient(to bottom,rgba(0,0,0,.48) 0,rgba(0,0,0,.26) 30px,rgba(0,0,0,0) 64px),
+  linear-gradient(to top,rgba(0,0,0,.80) 0,rgba(0,0,0,.68) 84px,rgba(0,0,0,.50) 142px,
+                  rgba(0,0,0,.22) 182px,rgba(0,0,0,0) 220px)}
+/* AND EVERYTHING THE CARD WRITES STANDS OVER IT, with an edge of its own where there is a
+   picture to be read against. */
+.binfo > .bihead,.binfo > .bibody,.binfo > .bifoot{position:relative;z-index:1}
+.binfo.pictured > .bihead,.binfo.pictured > .bibody,.binfo.pictured > .bifoot{
+  text-shadow:0 1px 2px rgba(0,0,0,.9)}
+/* THE HEAD IS AS TALL AS THE PANEL'S OWN, which is what keeps the name on the line the round's
+   title stands on. */
+.bihead{flex:0 0 27px;display:flex;align-items:center;justify-content:space-between}
+/* THE NAME IS ONE OF THE TWO THINGS IN HERE THAT CARRY A SIZE. */
+.bititle{font:700 21px/26px Georgia,serif}
+/* AND THE SENTENCE IS THE OTHER. What a building does is set at the size and leading the round
+   panel's own sentences are set at -- "Before the Acolytes are picked up" -- because it is the
+   same kind of thing standing in the same box. Ruled 2 January 2027. It was one of the small
+   words and took the region's one size.
+   THE RULE UNDER IT IS THE SENTENCE'S OWN BORDER, so the two cannot come apart however many
+   lines the sentence runs to. */
+.bibody{margin-top:auto;font-size:17.5px;line-height:25px;padding-bottom:6px;margin-bottom:6px;
+  border-bottom:1px solid;
+  border-image:linear-gradient(to right,rgba(226,215,188,0),rgba(226,215,188,.42) 10%,
+                               rgba(226,215,188,.42) 90%,rgba(226,215,188,0)) 1}
+/* THE FOOT: WHAT THE HIRE COSTS, OR HOW THE CARD STANDS, OVER WHAT IT COSTS TO BUILD. Two rows
+   in two columns, a label and what it labels, so the two costs line up under each other. The
+   rows are `display:contents` because the columns are the foot's and not each row's.
+   AND THESE SAY NOTHING ABOUT SIZE. They are the small words of this region and inherit the
+   one size from `.binfo`.
+   ITS HEIGHT AND ITS RIGHT MARGIN ARE SET IN THE DRAWING, from the plate the card's press
+   stands on, so the rows are centred beside the press and never run under it. */
+.bifoot{flex:0 0 auto;display:grid;grid-template-columns:auto 1fr;column-gap:10px;row-gap:4px;
+  align-content:center;align-items:center}
+.biterms,.bicost{display:contents}
+.bilab{color:#b8ae98;white-space:nowrap}
+/* A LINE THAT IS NOT A PRICE HAS NO LABEL AND TAKES BOTH COLUMNS. */
+.bival.said{grid-column:1 / -1}
+/* THE MARKS IN A CARD'S WORDS. A duty action's icon stands before its name and a resource's
+   after its number, each a little under the size of the line it is set in; the pair does not
+   break across a line. A RESOURCE KEEPS ITS OWN WIDTH, because the three are cut to their ink
+   and are not one shape: an ear of wheat in a square box stands off from the full stop after
+   it by the width it does not have. A price the seat cannot meet wears its resource dimmed, as the line's
+   own colour is. */
+.bipair{white-space:nowrap}
+.biicon{display:inline-block;object-fit:contain}
+.biicon.act{width:21px;height:21px;vertical-align:-4px;margin-right:4px}
+.biicon.res{width:auto;height:18px;vertical-align:-4px}
+.biicon.res + .biicon.res{margin-left:4px}
+.biterms.off .biicon{opacity:.5}
+.biclose{flex:0 0 auto;width:26px;height:26px;padding:0;margin-right:-6px;
   background:transparent;border:0;color:var(--dim,#8a8a8a);cursor:pointer;
   font:400 22px/26px Georgia,serif;pointer-events:auto}
 .biclose:hover,.biclose:focus-visible{color:var(--ink)}
@@ -2064,6 +2115,8 @@ function dressBuildings(rec){
       name: card.name,
       text: card.text,
       stone: card.stone,
+      // AND THE SAME COST AS THE CARD DRAWS IT, in the catalogue's own marks.
+      cost: card.cost,
       // AND WHAT IT IS WORTH GIVEN AWAY, which the donation line says and nothing else reads.
       vp: card.vp,
       level: card.level,
@@ -2150,6 +2203,9 @@ function dressBuildings(rec){
     // that predates the field, which reads as "every building is hired in a turn" -- the board as
     // it was, rather than a hole.
     hiredOutsideATurn: rec.hired_outside_a_turn || [],
+    // AND THE ONE THAT IS NOT HIRED AT ALL. Empty on a payload that predates the field, which
+    // reads as "every building can be hired" -- the board as it was.
+    notHiredAtAll: rec.not_hired_at_all || [],
     // AND HOW MANY MORE ROUNDS THIS SEASON HAS, CARRIED EXACTLY AS IT ARRIVED. It used to be
     // folded to null when the field was absent, which cost the one distinction the header now
     // turns on: `undefined` is a payload older than the field and says nothing, while `null` is
@@ -4429,6 +4485,10 @@ function drawHirePress(e, f, b){
   // control on the card would be a second way to make one decision, and the second would have to
   // be refused at the moment somebody reached for it.
   if (hiredOutsideATurn(b)) return;
+  // AND A CARD THAT IS NEVER HIRED HAS NO HIRE MARK, for anyone but the seat that holds it. The
+  // slot goes rather than greying, for the reason given below of a card already yours: grey
+  // says "not now" about a hire some later moment might open, and no moment opens this one.
+  if (notForHire(b)) return;
   // AND NO HIRE MARK WHILE THE TURN IS ASKING WHICH BUILDING IT MEANS. Construct Building names a
   // card to put up and Give Alms names one to give away: in both, every card the turn can take is
   // lit and the press on one MEANS "this one". A hire mark sitting in the corner of the card
@@ -5558,6 +5618,28 @@ function hiredOutsideATurn(b){
   return !!b && named.indexOf(b.id) >= 0;
 }
 
+// AND WHETHER THIS CARD IS NEVER HIRED AT ALL, asked of the engine in the same way. One
+// building: see NOT_HIRED_AT_ALL in pilgrim/rules/buildings.py. It is built, held and donated
+// like any other, and whoever holds it uses it.
+function notHiredAtAll(b){
+  var named = (BUILDINGS && BUILDINGS.notHiredAtAll) || [];
+  return !!b && named.indexOf(b.id) >= 0;
+}
+
+// AND WHETHER THAT IS WHAT THIS SEAT IS LOOKING AT: a card that is never hired, and not theirs.
+// Asked in three places -- what the card's foot says, whether that is gold, and whether its
+// corner carries a hire mark -- so it is one function and the three cannot come apart.
+//
+// ASKED OF THE RULE AND NOT OF THE ROW, because a row may be older than the rule's telling of
+// it. Until 2 January 2027 the engine described a Wagon Yard on the market as a hire at the
+// Merchant's price, usable where the seat could pay, and only the rule beside the row never
+// offered it. The engine describes it as unavailable now -- `not_hired_at_all`, with no price
+// -- but every recording and every saved game written before then still holds the old row,
+// and this has to read those as well.
+function notForHire(b){
+  return notHiredAtAll(b) && b.sourceType !== "own_active";
+}
+
 // WHICH ROUND THE BOARD IS SHOWING, WHICH IS NOT ALWAYS THE ONE THE ENGINE STANDS IN.
 //
 // A ROUND END IS ASKED ABOUT AFTER THE ENGINE HAS ADVANCED. At the Start Player question closing
@@ -5639,19 +5721,20 @@ function buildingInk(b){
 // not the question being asked.
 var WORDS_OVER = 0, WORDS_WORST = "";
 
-// THE PROBE IS A PANEL, AND THAT IS THE CHANGE WORTH READING.
+// THE PROBE IS A CARD, FILLED BY THE FUNCTION THAT FILLS THE CARD.
 //
 // IT USED TO BE A BARE DIV AND SEVEN NUMBERS. The old frame laid its three blocks out at
 // absolute tops, so the measurement could add them up: textTop + the effect's measured height +
 // blockGap + the terms + lineGap + a line of cost, against the frame's height. Every one of
 // those numbers was a second copy of something the drawing also knew, and the day the words
-// moved into a panel laid out by flexbox -- padding, a gap, four children -- all seven stopped
-// describing anything. The sum still produced a number, which is the dangerous kind of wrong.
+// moved into a panel laid out by flexbox all seven stopped describing anything. The sum still
+// produced a number, which is the dangerous kind of wrong.
 //
-// SO THE PROBE WEARS `.binfo` AND THE SAME FOUR CHILDREN, and the browser does the adding. The
-// padding, the gaps, the leading, the one word size and the name's own size all come from the
-// stylesheet that draws the real thing, so there is nothing here to keep in step: change the
-// panel's padding and this follows. Height is left to grow and the depth is read off it.
+// THEN IT WORE `.binfo` AND FOUR CHILDREN OF ITS OWN, which was better and was still a copy:
+// the probe wrote its children out by hand, so the day the card was laid out again -- a head,
+// a sentence with marks in it, a foot in two columns -- the probe would have gone on measuring
+// the card before. So it is filled by fillBuildingCard, which is what fills the real one, and
+// the browser does the adding. Height is left to grow and the depth is read off it.
 //
 // ONE ELEMENT, REUSED. Twelve throwaway panels per slider event is twelve layouts the browser
 // does not need to do, and a probe left in the document is a thing the next sweep has to know
@@ -5660,9 +5743,7 @@ function measureWordFit(){
   var rows = (BUILDINGS && BUILDINGS.rows) || [];
   WORDS_OVER = 0; WORDS_WORST = "";
   if (!rows.length) return;
-  // THE ROUND PANEL'S BOX, which is where a card stands. It used to be a duty frame -- the two
-  // are one size, and a card opened in whichever side its building stood on -- and the words are
-  // 113px wider here, so a building that did not fit before may well fit now.
+  // THE ROUND PANEL'S BOX, which is where a card stands.
   var f = panelBox();
   var probe = document.getElementById("wordprobe");
   if (!probe){
@@ -5673,24 +5754,15 @@ function measureWordFit(){
     // `inset:0` and a probe pinned to the body would be stretched to the page.
     probe.style.cssText = "position:absolute;visibility:hidden;inset:auto;left:-9999px;top:0;"
                         + "height:auto";
-    probe.innerHTML = '<div class="bititle"></div><div class="bibody"></div>'
-                    + '<div class="biterms"></div><div class="bicost"></div>';
     document.body.appendChild(probe);
   }
   probe.style.width = px(f.width);
   var worst = 0;
   for (var i = 0; i < rows.length; i++){
-    probe.querySelector(".bititle").textContent = rows[i].name || "";
-    probe.querySelector(".bibody").textContent = rows[i].text || "";
-    // THE TERMS LINE IS ABSENT AND NOT EMPTY WHEN THERE IS NOTHING TO SAY, because an empty
-    // child in a flex column still spends a gap. The panel does not build one at all.
-    var terms = buildingTerms(rows[i]);
-    var t = probe.querySelector(".biterms");
-    t.textContent = terms || "";
-    t.style.display = terms ? "" : "none";
-    probe.querySelector(".bicost").textContent = "Build: " + rows[i].stone + " stone";
-    // THE DEPTH IS MEASURED AND NOT ADDED UP. offsetHeight carries the padding and the gaps,
-    // which is the whole reason the probe is a panel.
+    probe.textContent = "";
+    fillBuildingCard(probe, rows[i]);
+    // THE DEPTH IS MEASURED AND NOT ADDED UP. offsetHeight carries the padding, the head, the
+    // rule and the foot, which is the whole reason the probe is a card.
     var deep = probe.offsetHeight;
     var over = deep - f.height;
     if (over > 0){
@@ -5700,10 +5772,7 @@ function measureWordFit(){
   }
   // AND THE PROBE IS LEFT EMPTY, so a stale building cannot be measured by the next caller if
   // the catalogue arrives empty.
-  probe.querySelector(".bititle").textContent = "";
-  probe.querySelector(".bibody").textContent = "";
-  probe.querySelector(".biterms").textContent = "";
-  probe.querySelector(".bicost").textContent = "";
+  probe.textContent = "";
 }
 
 // HOW BIG EVERY WORD IN THIS REGION IS EXCEPT A NAME.
@@ -5767,6 +5836,11 @@ function buildingTerms(b){
   if (!b) return "";
   if (b.donated) return "";
   if (!arrivedYet(b)) return "Arrives in round " + b.liveRound;
+  // AND A CARD THAT IS NEVER HIRED SAYS SO WHERE A PRICE WOULD STAND, to every seat but the one
+  // that holds it. Before any of the rest: none of what follows is true of a card nobody can
+  // take -- it has no fee, and "the Merchant names no hire resource" would read as though on
+  // another round it could be hired.
+  if (notForHire(b)) return GEO.lines.cannotBeHired;
   // WHAT THE TURN HAS ALREADY DONE WITH IT COMES BEFORE WHAT IT WOULD COST, because a price is
   // an offer and these are not offers -- the engine refuses the hire in every one of them. This
   // line used to fall straight through to the hire and tell a player to pay for a building they
@@ -5823,15 +5897,31 @@ function buildingTerms(b){
     // a hire the seat is not going to pay for -- or, to a seat that cannot pay, one it cannot
     // make. Once it is taken the row says so itself: the hire is a step, and the position that
     // comes back holds a building in effect.
+    //
+    // AND THE PRICE IS DRAWN, NOT WRITTEN. After the label comes the resource's own mark, once
+    // for each one owed -- `{wheat}`, in the catalogue's own token, which drawMarked turns into
+    // the icon the player's counters wear. It used to read "1 wheat to the supply": the number
+    // is always one and the supply is where a fee goes that nobody at the table receives, so
+    // both went, ruled 2 January 2027. A fee paid to a seat still names the seat.
+    //
+    // THE WILDCARD IS ITS OWN MARK, the one on the tile the Merchant is standing on when it
+    // names no single resource. It used to be spelled "any 1 resource", which is what that
+    // mark means -- and it keeps its own mark until it is answered, even where only one stock
+    // could meet it today. See hireFeeOf.
+    var label = GEO.lines.hireCost + " ";
     if (fee && fee.free)
-      return "Hire: " + GEO.lines.feeFree.replace("%s", dvSourceName(fee.free) || fee.free);
-    var what = (fee && fee.resource) ? b.hireCost + " " + fee.resource
-             : b.hireResource === TITHE.wild ? "any " + b.hireCost + " resource"
-             : b.hireCost + " " + b.hireResource;
-    var said = what + " " + buildingPayee(b);
+      return label + GEO.lines.feeFree.replace("%s", dvSourceName(fee.free) || fee.free);
+    var paid = (fee && fee.resource) ? fee.resource : b.hireResource;
+    var what = "";
+    for (var n = 0; n < b.hireCost; n++) what += "{" + paid + "}";
+    var payee = buildingPayee(b);
+    var said = payee ? what + " " + payee : what;
     if (fee && fee.resource && feeIsTheBanks(b, fee.resource))
       said = GEO.lines.feeBy.replace("%s", said).replace("%s", theBanksName());
-    return hadOnlyForNothing(b) ? freeWithItsBolt("Hire: " + said, b) : "Hire: " + said;
+    // AND A CARD HIRED OUTSIDE A TURN SAYS WHEN, after its price. The price is the Merchant's
+    // like any other; what differs is that no moment of a turn is the moment it is paid in.
+    if (hiredOutsideATurn(b)) said = GEO.lines.hireAtRoundEnd.replace("%s", said);
+    return hadOnlyForNothing(b) ? freeWithItsBolt(label + said, b) : label + said;
   }
   return "";
 }
@@ -5882,14 +5972,17 @@ function theBanksName(){
 // WHO IS PAID, IN THE BOARD'S OWN NAMES. The engine answers `bank` or a seat key; the seat
 // picker, the swatches and every other piece of wording here speak the players' labels.
 //
-// AND THE ENGINE'S `bank` IS THE SUPPLY. It said "to the bank" while no building was called
-// one; with a Bank on the market and in a seat's hand, "1 silver to the bank (Bank)" named two
-// things in four words and a fee read as though it were paid to a card. Ruled 31 December
-// 2026: a fee nobody at the table receives goes to the supply.
+// AND THE ENGINE'S `bank` IS THE SUPPLY, WHICH A CARD DOES NOT NAME. It said "to the bank"
+// while no building was called one; with a Bank on the market and in a seat's hand, "1 silver
+// to the bank (Bank)" named two things in four words and a fee read as though it were paid to
+// a card. Ruled 31 December 2026: a fee nobody at the table receives goes to the supply. And
+// ruled 2 January 2027, with the card's redesign: the card does not say so. A fee with no
+// seat named after it is a fee nobody at the table is paid, and the words were the longest
+// thing on the line.
 function buildingPayee(b){
   var to = b.payableTo;
   if (!to) return "";
-  if (to === "bank") return "to the supply";
+  if (to === "bank") return "";
   var seat = b.payableToSeat;
   if (seat !== null && seat !== undefined && GEO.players[seat])
     return "to " + (GEO.players[seat].label || GEO.players[seat].id);
@@ -6125,7 +6218,8 @@ function orbitDelay(id){
 // AND A HIRE THE SEAT CANNOT PAY FOR AT ALL CAN STILL BE HAD FOR NOTHING, once the card that
 // frees it has been pressed. See freedNow.
 function canBeHad(b){
-  return !!b && (!!b.usable || (b.payableWith || []).length > 0 || freedNow(b));
+  return !!b && !notForHire(b)
+      && (!!b.usable || (b.payableWith || []).length > 0 || freedNow(b));
 }
 
 // WHETHER THE SEAT HAS PRESSED THE CARD THAT TAKES THIS HIRE FOR NOTHING.
@@ -7312,25 +7406,22 @@ function drawBuildingCard(box, f){
   panel.setAttribute("role", "region");
   panel.setAttribute("aria-label", b.name + " building information");
   panel.addEventListener("click", function(ev){ ev.stopPropagation(); });
-  var title = el("div", "bititle", {color: buildingInk(b)}, panel);
-  title.textContent = b.name;
-  var body = el("div", "bibody", null, panel);
-  body.textContent = b.text || "";
-  // THE SAME LINES THE FRAME PRINTED, from the same two functions. What the terms say and when
-  // they are gold is the engine's answer and buildingTerms is where it is read; a second copy
-  // here would be a second opinion about a price.
-  var terms = buildingTerms(b);
-  if (terms){
-    var t = el("div", "biterms",
-               {color: (canBeHad(b) && arrivedYet(b)) ? "var(--line)" : BUILDING_WAITING},
-               panel);
-    t.textContent = terms;
+  // THE BUILDING'S OWN PICTURE, WHEN THERE IS ONE. Twenty-four pictures and not one of them is
+  // required: a building with nothing filed keeps the card's own ground, and is laid out the
+  // same way. See bundled_pictures in board_assets.py, which says the same from the other end.
+  //
+  // BUILT BEHIND A TEST FOR ONE, rather than built always and left empty: an empty ground
+  // would still paint its shade over the card.
+  var ground = IMAGES["picture:" + b.id];
+  if (ground){
+    panel.classList.add("pictured");
+    el("div", "bipic", {backgroundImage: "url(" + ground + ")"}, panel);
   }
-  var cost = el("div", "bicost", null, panel);
-  cost.textContent = "Build: " + b.stone + " stone";
-  // THE x IS THE ONLY WAY OUT THAT CHANGES NOTHING ELSE. It puts the picture back and leaves the
-  // chosen duty and the chosen action exactly where they were.
-  var close = el("button", "biclose", null, panel);
+  var head = fillBuildingCard(panel, b);
+  // THE x IS THE ONLY WAY OUT THAT CHANGES NOTHING ELSE. It puts the round back and leaves the
+  // chosen duty and the chosen action exactly where they were. It stands in the card's head,
+  // where the panel's own Skip stands.
+  var close = el("button", "biclose", null, head);
   close.type = "button";
   close.textContent = "×";
   close.setAttribute("aria-label", "Close building information");
@@ -7354,6 +7445,123 @@ function drawBuildingCard(box, f){
   // AND WHETHER ANY OF THE TWELVE WOULD BE CUT OFF AT THIS SIZE, asked here because this is
   // where the size is spent.
   measureWordFit();
+}
+
+// WHAT A CARD SAYS, BUILT INTO WHATEVER IT IS HANDED.
+//
+// ONE FUNCTION FOR THE CARD AND FOR THE PROBE THAT MEASURES IT. measureWordFit asks whether
+// any building's card would run past the panel, and it can only answer for the card that is
+// really drawn if it is filled by the thing that draws it. Everything that takes up room is
+// in here; what is not -- the picture, the way out, the press -- is laid over the card and
+// adds nothing to its depth.
+//
+// A HEAD, A SENTENCE AND A FOOT. The head carries the name, in the colour that says how the
+// building stands. The sentence is what it does. The foot is two rows: what the hire costs or
+// how the card stands, and what it costs to build.
+//
+// IT ANSWERS WITH THE HEAD, which is where the caller puts the way out.
+function fillBuildingCard(panel, b){
+  var head = el("div", "bihead", null, panel);
+  var title = el("div", "bititle", {color: buildingInk(b)}, head);
+  title.textContent = b.name;
+  drawMarked(el("div", "bibody", null, panel), b.text || "");
+  // THE FOOT IS AS TALL AS THE PLATE THE CARD'S PRESS STANDS ON, AND STOPS SHORT OF IT. The
+  // press is placed by arithmetic at the card's bottom-right corner -- see drawHirePress -- so
+  // the foot takes the same height to centre its two rows beside it, and a margin rather than
+  // a padding, so that no part of the foot lies over the press and takes its clicks. A card
+  // with no press keeps the same foot, so the rule above it stands on the same line on every
+  // card whose foot is two lines -- which is all of them but a seat being sent to another
+  // card's bolt, whose line runs to two and lifts the rule by the difference.
+  var plate = plateHeight();
+  var foot = el("div", "bifoot",
+                {minHeight: px(plate), marginRight: px(plate + GEO.buildings.padX)}, panel);
+  // THE SAME LINE THE FRAME PRINTED, from the same function. What the terms say is the
+  // engine's answer and buildingTerms is where it is read; a second copy here would be a second
+  // opinion about a price.
+  //
+  // AND WHEN IT IS GOLD IS THE ENGINE'S ANSWER TOO: gold means "you may choose this" everywhere
+  // on this board, so a line the engine would refuse does not wear it.
+  //
+  // A PRICE IS A LABEL AND WHAT IT LABELS, which is the one thing the card decides about the
+  // line: it begins with the label geometry publishes, and that is split off so the hire's
+  // cost stands over the build's in the same column.
+  var terms = buildingTerms(b);
+  if (terms){
+    var gold = canBeHad(b) && arrivedYet(b);
+    var t = el("div", "biterms" + (gold ? "" : " off"),
+               {color: gold ? "var(--line)" : BUILDING_WAITING}, foot);
+    var label = GEO.lines.hireCost, priced = terms.indexOf(label + " ") === 0;
+    if (priced) el("span", "bilab", null, t).textContent = label;
+    drawMarked(el("span", "bival" + (priced ? "" : " said"), null, t),
+               priced ? terms.slice(label.length + 1) : terms);
+  }
+  var cost = el("div", "bicost", null, foot);
+  el("span", "bilab", null, cost).textContent = GEO.lines.buildCost;
+  drawMarked(el("span", "bival", null, cost), b.cost || "");
+  return head;
+}
+
+// A SENTENCE WITH MARKS IN IT, DRAWN.
+//
+// TWO MARKS, AND BOTH ARE WRITTEN AS THE CATALOGUE WRITES A RESOURCE. `{wheat}` is a resource
+// and is drawn as the icon the player's own counters wear. `{ordination:actionA|Ordain}` is a
+// duty action and is drawn as that action's icon followed by its name. The generator decides
+// which words of a building's sentence are marks -- see `_marked` -- and buildingTerms writes
+// a hire's price in the same tokens, so this is the one place either becomes a picture.
+//
+// A MARK AND WHAT IT BELONGS TO STAY ON ONE LINE: the number before a resource, the name after
+// an action. A line that broke between "+1" and the stone would read as two things.
+//
+// AND A MARK WITH NO PICTURE IS ITS WORD. A resource the page was handed no icon for is
+// written as its key and an action as its name, so a sentence can lose its icons and never
+// its meaning.
+//
+// WALKED WITH `replace` AND NOT WITH `exec`, which would keep its place in a shared pattern
+// between one sentence and the next: a walk that stopped early would start the next sentence
+// where the last one broke off. Nothing is replaced; the callback is the loop.
+var MARKED = /\{(\w+)(?::(\w+)\|([^{}]*))?\}/g;
+function drawMarked(host, said){
+  var at = 0;
+  function words(text, into){
+    if (text) (into || host).appendChild(document.createTextNode(text));
+  }
+  function icon(key, kind, alt, into){
+    var src = IMAGES[key];
+    if (!src) return false;
+    var im = document.createElement("img");
+    im.className = "biicon " + kind;
+    im.src = src;
+    im.alt = alt;
+    into.appendChild(im);
+    return true;
+  }
+  said.replace(MARKED, function(mark, key, slot, name, where){
+    var before = said.slice(at, where);
+    at = where + mark.length;
+    if (slot){
+      // A DUTY ACTION: ITS ICON AND THEN ITS NAME. The name is the reader's, so the icon says
+      // nothing to a screen reader.
+      words(before);
+      var named = el("span", "bipair", null, host);
+      icon("seal:" + key + ":" + slot, "act", "", named);
+      words(name, named);
+      return mark;
+    }
+    // A RESOURCE, WITH THE NUMBER THAT COUNTS IT WHERE THERE IS ONE. The icon carries the
+    // resource's key as its text, so "+1" and a picture still reads "+1 stone".
+    var counted = /[+\-]?\d+ $/.exec(before);
+    if (!counted){
+      words(before);
+      if (!icon("tithe:" + key, "res", key, host)) words(key);
+      return mark;
+    }
+    words(before.slice(0, counted.index));
+    var pair = el("span", "bipair", null, host);
+    words(counted[0], pair);
+    if (!icon("tithe:" + key, "res", key, pair)) words(key, pair);
+    return mark;
+  });
+  words(said.slice(at));
 }
 
 // THE ACOLYTES IN HAND, ON THE LINE THAT ALREADY SAYS WHAT THE TURN IS ASKING.

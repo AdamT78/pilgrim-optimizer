@@ -169,10 +169,14 @@ the row and stood empty of anything you had asked for most of the time; a panel 
 picture only while you are reading, and the duty pictures are the one thing on this board that is
 always there to come back to.
 
-The panel is opaque, not a veil: at 93% a nun read through the build cost. Its name is 21px and
-everything else takes the region's one word size, so the effect, the terms and the build cost are
-told apart by colour rather than by size. The hire press sits in its bottom-right corner on a duty
-plate, under the price it pays — see section 12.
+The panel is opaque, not a veil: at 93% a nun read through the build cost. The hire press sits in
+its bottom-right corner on a duty plate, beside the price it pays — see section 12.
+
+**Laid out again on 2 January 2027 — see entry 14 in section 14.** The card now fills the round
+panel (607 × 306) rather than a duty frame: the name at the top, the sentence at the round
+panel's own line size above a thin rule, and a foot of two rows — what the hire costs or how the
+card stands, over what it costs to build. The paragraphs below are the record of how it stood
+before that and of what was then open.
 
 ### How the information is laid out here is NOT settled
 
@@ -188,10 +192,14 @@ answered differently.
 
 ### The building pictures still have to be made
 
-**No building has a picture yet.** The panel today is words on black. The intent is that a
-building selected into the left or right frame shows its own art there, the way DEVOTION and
-SILVERSMITH do for duties — so **24 images need generating**, one per building in the catalogue,
-and that work has not started.
+**No building has a picture filed yet.** The card is words on its own dark ground until one is.
+**The slot is built** (2 January 2027): a picture filed as
+`ui/board_v2/buildings/pictures/building_<id>_picture_v01.webp`, with an attribution entry,
+stands behind that building's card, cropped to the panel with `cover` and shaded by the
+stylesheet under the name and under the sentence and foot. The panel is 607 × 306, so a picture
+of about two to one — 1214 × 612 for a 2x screen — loses nothing to the crop. A newer version
+supersedes an older one by being filed. **24 images need generating**, one per building in the
+catalogue; a Mill has been drawn as a test and is not filed.
 
 What section 5 got right about those pictures still stands and is worth keeping: they are
 **scenes, not object portraits**. Silversmith is a man bringing a hammer down on a coin die, not a
@@ -2235,6 +2243,44 @@ THE BOARD KEEPS NO LIST OF WHICH CARDS THESE ARE. A hire is taken on its own whe
 offers it on its own (`takingStepsOn`); that a card will ask where is read off the steps that
 pay and move, which are on offer beside the hire (`asksAPlaceOnceHeld`); and when the
 position comes back the card is put on screen and asked (`goOnToTheMove`), as a trade is.
+
+**14. The card is laid out again. DONE, 2 January 2027.** Worked out with the designer in
+mock-ups at the panel's own 607 × 306 before anything was built. What a card says now:
+
+- **The name**, bold, in the colour that says how the building stands, on the line the round's
+  title stands on; the × beside it.
+- **The sentence**, at the size the round panel's own sentences are set at (17.5 / 25), above a
+  thin rule at the card's foot — on every card, so a picture arriving moves nothing.
+- **Marks in the sentence.** A duty ACTION the sentence names wears that action's icon before
+  its name; a resource the sentence COUNTS is the number and the resource's icon; a resource it
+  only talks about, and a duty TILE ("the Taxation Duty"), stay words. The catalogue keeps
+  writing `{wheat}` for a resource and plain words for an action; the generator makes the marks
+  where it reads the catalogue (`_marked`) and the page draws them (`drawMarked`).
+- **Five sentences reworded in `configs/buildings.json`**, so every reader of the catalogue has
+  them: the Mill and the Infirmary name the actions ("Alms, Ordain and Mission") where they
+  named tiles; the Infirmary "Gives +1 DV to …" and drops its wheat bracket; the Chapter House
+  ends "Maximum 2 per Activity"; the Reliquary says "on Build Shrine"; the Customs House opens
+  "When Taxation is activated".
+- **The foot.** `Hire cost:` and then the resource's icon alone — the number went because it is
+  always one, and "to the supply" went with it; a fee paid to a seat still says "to Player 2".
+  Where the card is not for hire the row says how it stands instead, in the words it always
+  used. `Build cost:` and then one stone for each one owed.
+- **The Wagon Yard says "Cannot be hired"** to every seat but its holder, in grey, and carries
+  no hire mark. The engine has said so in `not_hired_at_all` since the rule was made; the page
+  did not read it, and the card quoted the Merchant's price in gold over a mark that no moment
+  would light. **And the engine's own description was corrected with it.**
+  `building_ability_source` described a Wagon Yard on the market, or in another seat's hand, as
+  a hire at the Merchant's price -- only the transition knew it was never offered. It answers
+  `unavailable` with the reason `not_hired_at_all` and no price now, so the board's row and the
+  play view's sentence ("Cannot be hired.") say what the rule says. The page still asks the
+  rule and not the row, because every recording written before this holds the old row.
+- **The Confession Box's price says "(at end of round)"**, and its card has no hire mark, as
+  before: it is hired by answering the round end's question.
+- **The press** is the duty plate it always was, on the card's own margins now (22 in, 10 up).
+- **A building's picture**, when one is filed — see section 5.
+
+**Every table above this entry quotes the card as it read when it was pressed**, so
+`Hire: 1 wheat to the supply` in them is the record and not the board.
 
 **What the line says -- BUILT AS PROPOSED IN STEP 2, AND STILL YOURS TO REWORD.** Silver is an
 item of its own in the cost clause, named with what spent it; the stock the duty names comes

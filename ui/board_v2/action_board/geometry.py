@@ -927,14 +927,27 @@ BUILDINGS_ROW_GAP = INSET                                # 6, the air the marks 
 # at 15 two of them are cut off and the readout says so -- so this is the top of its range
 # rather than a point in the middle of one.
 #
+# THAT WAS THE FRAME. Since 2 January 2027 a card's sentence is set at the round panel's own
+# line size, which the stylesheet states, and what takes this number on a card is the two rows
+# at its foot. The readout still counts a card that would run past the panel.
+#
 # AND IT IS NOW LARGER THAN THE NAME ABOVE IT, which is worth saying out loud rather than
 # leaving to be noticed. A card's name is 13 and its go-live round is 14. The name still reads
 # as the larger of the two because it is uppercase and tracked, and the round is a dimmer
 # grey -- but the numbers no longer agree with the hierarchy, and if that ever looks wrong the
 # answer is to raise the name rather than to lower this.
 BUILDINGS_WORD_SIZE = 14
-BUILDINGS_PAD_X = CAP_PAD_X                              # 10, the caption's own inset
-BUILDINGS_PAD_Y = CAP_PAD_Y                              # 6
+# AND WHERE A CARD'S PRESS STANDS, WHICH IS ON THE ROUND PANEL'S OWN MARGINS. A card fills that
+# panel, so its name begins where the round's does and its press ends where the panel's words
+# end: 22 in from the side and 10 up from the foot, which is the padding `.rpanel` keeps. They
+# were the caption's insets, 10 and 6, from the days a card stood in a duty frame -- and the
+# press then hung outside the column the card's own words were set in.
+#
+# STATED HERE BECAUSE THE PAGE PLACES THE PRESS BY ARITHMETIC, and held to the stylesheet by
+# test_a_card_keeps_the_round_panels_margins: the panel's padding is CSS and this is a copy of
+# it, so the two are compared rather than trusted.
+BUILDINGS_PAD_X = 22
+BUILDINGS_PAD_Y = 10
 
 # WHAT THE FRAME HOLDS, IN THREE BLOCKS UNDER ITS NAME.
 #
@@ -1552,6 +1565,18 @@ LINES = {
     "hirePayOr": "%s or %s",
     "hirePayWith": "%s, or %s with your %s",
     "feeFree": "no fee (%s)",
+    # THE TWO LABELS AT A CARD'S FOOT. What follows each is drawn and not written: the hire's
+    # resource as its own icon, once for each one owed, and the build as that many stones. Ruled
+    # 2 January 2027, with the words "to the supply" dropped after a fee nobody at the table
+    # receives -- a fee paid to a seat still names the seat.
+    "hireCost": "Hire cost:",
+    "buildCost": "Build cost:",
+    # AND THE TWO CARDS WHOSE HIRE IS NOT AN ORDINARY ONE. The Wagon Yard is never hired -- see
+    # NOT_HIRED_AT_ALL in pilgrim/rules/buildings.py -- so its foot says so where a price would
+    # stand. The Confession Box is hired, at the price the Merchant names, but only in the round
+    # end's own sequence, so its price says when.
+    "cannotBeHired": "Cannot be hired",
+    "hireAtRoundEnd": "%s (at end of round)",
     # AND WHERE TO PRESS, WHERE THAT IS THE ONLY WAY THE SEAT COULD HIRE IT. A card the seat cannot
     # pay for says its price and then says this: the free hire is taken with the Wagon Yard's own
     # bolt, and a grey mark beside a price reads as "no" where the answer is "press that first".
