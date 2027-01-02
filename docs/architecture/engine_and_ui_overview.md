@@ -2136,6 +2136,20 @@ Ordination were ruled again and needed nothing built: the Mill frees a step for 
 held, up to two, and the Bank pays the steps the Mill does not cover, which is `Price` in
 `pilgrim/rules/payment.py` as it stood.
 
+**The building card was laid out again on 2 January 2027.** It fills the round panel: the name
+at the top, the building's sentence at the panel's own line size above a rule, and a foot of
+two rows — `Hire cost:` with the resource's icon (or how the card stands), over `Build cost:`
+with one stone for each one owed. A sentence carries marks: a duty action's icon before its
+name and a resource's icon after the number that counts it. `configs/buildings.json` still
+writes `{wheat}` for a resource and plain words for an action; `_marked` in the generator
+decides which words are marks and `drawMarked` on the page draws them, so the page names no
+resource. `fillBuildingCard` fills the card and the probe that measures whether any card would
+overflow, so the two cannot come apart. A fee nobody at the table receives no longer names the
+supply; the Wagon Yard's card says "Cannot be hired" (`notForHire`, read from the payload's
+`not_hired_at_all`); the Confession Box's price says when. A picture filed under
+`ui/board_v2/buildings/pictures/` stands behind its building's card (`bundled_pictures`), and a
+card with none is laid out the same way on its own ground.
+
 ## How the board narrows: the seam, before and after
 
 The board's whole method is narrowing — filter the engine's offers by what has been answered and

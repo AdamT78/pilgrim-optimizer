@@ -594,7 +594,22 @@ def _the_fee(tmpl) -> str:
         _function(tmpl, "freedNow"),
         _function(tmpl, "hadOnlyForNothing"),
         _function(tmpl, "freeWithItsBolt"),
+        # AND THE TWO CARDS WHOSE HIRE IS NOT AN ORDINARY ONE, which the line asks about since
+        # the card was laid out again: one is hired outside a turn and says when, one is never
+        # hired and says so.
+        _function(tmpl, "hiredOutsideATurn"),
+        _the_cards_nobody_hires(tmpl),
     ])
+
+
+def _the_cards_nobody_hires(tmpl) -> str:
+    """Whether a card is never hired, for every harness that lifts a card's line, ink or press.
+
+    LIFTED RATHER THAN STUBBED. Over a position that names no such card they answer no without
+    reading anything else, so a harness about something else is what it was -- and a harness
+    that stubbed them would go on passing after the page stopped asking.
+    """
+    return "\n".join([_function(tmpl, "notHiredAtAll"), _function(tmpl, "notForHire")])
 
 
 def _cost_quiet(tmpl) -> str:
@@ -4643,6 +4658,7 @@ def test_a_held_card_whose_moment_is_before_the_sow_is_shut_by_the_first_acolyte
         "  if (parent) parent.kids.push(n); return n; }",
         "function openNameAsk(){ return null; }",
         _function(tmpl, "hiredOutsideATurn"),
+        _the_cards_nobody_hires(tmpl),
         _the_cards_that_trade(tmpl),
         _function(tmpl, "hireWindowsOf"),
         _function(tmpl, "closedByTheSow"),
@@ -4749,6 +4765,7 @@ def test_a_building_whose_hire_is_a_step_is_taken_on_the_mark(tmpl):
         # so a harness that lifts it has to say whether one is. These are not about that.
         'function openNameAsk(){ return null; }',
         _function(tmpl, "hiredOutsideATurn"),
+        _the_cards_nobody_hires(tmpl),
         _the_cards_that_trade(tmpl),
         # AND NO SOW HAS BEGUN, so no held card is shut by one. That rule has a guard of its own.
         "function closedByTheSow(){ return false; }",
@@ -5994,6 +6011,7 @@ def test_the_hire_press_keeps_its_slot_and_goes_grey(tmpl, gen):
         # these is the Bank.
         "function paidOnCounters(){ return false; }",
         _function(tmpl, "hiredOutsideATurn"),
+        _the_cards_nobody_hires(tmpl),
         _the_cards_that_trade(tmpl),
         # AND NO SOW HAS BEGUN, so no held card is shut by one. That rule has a guard of its own.
         "function closedByTheSow(){ return false; }",
@@ -12862,7 +12880,13 @@ def test_a_plate_that_would_not_fit_is_counted_and_said(tmpl):
 
 
 def test_one_size_carries_every_word_in_the_region_but_a_name(tmpl, geo):
-    """FOUR PLACES, ONE NUMBER, AND THE LAB MAY DRAG IT.
+    """THE SMALL WORDS HAVE ONE NUMBER, AND THE LAB MAY DRAG IT.
+
+    WHICH WORDS THOSE ARE CHANGED ON 2 JANUARY 2027, and the paragraphs below are the history
+    of the rule rather than its present reach. A card's sentence -- what the building does --
+    left the set: it is set at the round panel's own line size now, because it stands in that
+    panel and is the same kind of thing as the sentences the panel writes. What is left is a
+    site's go-live round and the two rows at a card's foot.
 
     A site's go-live round and the panel's effect, terms and build cost were 11, 12, 11 and 11
     -- four values that nothing distinguished except that they had been arrived at separately.
@@ -12915,13 +12939,27 @@ def test_one_size_carries_every_word_in_the_region_but_a_name(tmpl, geo):
         assert "font" not in rule, (
             "%s uses the `font` shorthand, which cannot carry a custom property for the size "
             "without naming a family and a leading beside it: %s" % (what, rule))
-    # NO RULE AT ALL IS THE STRONGEST FORM OF THIS, which is where the terms ended up: the
-    # `.biterms,.bicost{font-size:14px}` that the redesign wrote is gone rather than corrected.
-    for sel, what in ((".bibody", "the effect"), (".biterms", "the terms"),
-                      (".bicost", "the build cost")):
-        rule = _rule(tmpl, sel) if (sel + "{") in tmpl else {}
+    # NOTHING AT A CARD'S FOOT NAMES A SIZE. The foot, its two rows, a label and what it labels
+    # all inherit the one size from the card.
+    for sel, what in ((".bifoot", "the foot"), (".biterms,.bicost", "the two rows"),
+                      (".bilab", "a label"), (".bival.said", "a line with no label")):
+        rule = _rule(tmpl, sel)
+        assert rule, "the card no longer has a rule for %s, so this guard is reading nothing" % what
         assert "font-size" not in rule and "font" not in rule, (
-            "%s names a size of its own rather than inheriting the panel's: %s" % (what, rule))
+            "%s names a size of its own rather than inheriting the card's: %s" % (what, rule))
+
+    # AND THE SENTENCE IS SET AS THE ROUND PANEL SETS ITS OWN. Not a size chosen for the card:
+    # the size and the leading of `.rpbline`, which is "Before the Acolytes are picked up" and
+    # every other sentence that panel writes. Compared and not typed, so retuning the panel's
+    # line moves the card's sentence with it or fails here.
+    effect, line = _rule(tmpl, ".bibody"), _rule(tmpl, ".rpbline")
+    assert line.get("font-size") and line.get("line-height"), (
+        "the round panel's line no longer states a size and a leading: %s" % line)
+    assert (effect.get("font-size"), effect.get("line-height")) == (
+        line.get("font-size"), line.get("line-height")), (
+        "a card's sentence is set at %s/%s and the round panel's at %s/%s"
+        % (effect.get("font-size"), effect.get("line-height"),
+           line.get("font-size"), line.get("line-height")))
 
     # AND A NAME IS THE EXCEPTION, WHICH IS HALF THE TITLE OF THIS TEST. Both of them say their
     # own size out loud, so "no sizes in the region" cannot be what is being asked.
@@ -12929,7 +12967,7 @@ def test_one_size_carries_every_word_in_the_region_but_a_name(tmpl, geo):
         "a building's name on its site no longer carries its own size, so the one number has "
         "quietly taken over a name as well")
     assert "21px" in _rule(tmpl, ".bititle").get("font", ""), (
-        "the panel's name no longer carries its own size")
+        "the card's name no longer carries its own size")
 
     # SCOPED TO THE DRAWING IT IS ABOUT. Asked of the whole template this caught a 15px in a
     # rule that has nothing to do with buildings -- a guard failing on a part of the page it was
@@ -12964,17 +13002,18 @@ def test_a_word_size_that_would_be_cut_off_is_counted_and_said(tmpl):
     ALL TWELVE AND NOT THE ONE ON SCREEN. The slider is for choosing one size for the whole
     region, so "the building I am looking at fits" is not the question being asked.
 
-    AND THE PROBE IS A PANEL, WHICH IS THE CLAIM THIS GREW. The measurement used to add seven
-    geometry numbers together -- textTop, the effect's height, blockGap, the terms, lineGap and a
-    line of cost, against the frame's own height -- and every one of them was a second copy of
-    something the drawing also knew. The day the words moved into a flex panel with padding and
-    a gap, all seven stopped describing anything and the sum still produced a number, which is
-    the dangerous kind of wrong. So the probe wears the panel's own class and its own four
-    children and the browser does the adding.
+    AND THE PROBE IS THE CARD, WHICH IS THE CLAIM THIS GREW TWICE. The measurement used to add
+    seven geometry numbers together -- textTop, the effect's height, blockGap, the terms, lineGap
+    and a line of cost, against the frame's own height -- and every one of them was a second copy
+    of something the drawing also knew. Then the probe wore the panel's class and wrote out four
+    children of its own, which was the browser doing the adding over a hand copy of the card:
+    the day the card was laid out again the copy would have gone on measuring the card before.
+    So the probe is filled by the function that fills the card.
 
-    Falsify: count only the selected building; stop counting; measure in a bare div again; add
-    the depth up from constants; drop the term from the readout or from the colour that marks
-    the readout as carrying a fault.
+    Falsify: count only the selected building; stop counting; write the probe's children out by
+    hand again; fill the card with something the probe does not call; add the depth up from
+    constants; drop the term from the readout or from the colour that marks the readout as
+    carrying a fault.
     """
     src = _code(_function(tmpl, "measureWordFit"))
     assert "rows.length" in src and "for (" in src, (
@@ -12988,15 +13027,31 @@ def test_a_word_size_that_would_be_cut_off_is_counted_and_said(tmpl):
         "the fit is still measured against a duty frame, which is not where a card stands:\n%s"
         % src)
 
-    # THE PROBE IS THE DRAWING. One class and four children, so the padding, the gaps, the
-    # leading, the one word size and the name's own size all come from the stylesheet that draws
-    # the real panel -- and there is nothing in here to keep in step with it.
+    # THE PROBE IS THE DRAWING. It wears the card's class, so the padding and the one word size
+    # come from the stylesheet that draws the real card -- and it is filled by the function
+    # that fills the real card, so there is nothing in here to keep in step with it.
     assert 'probe.className = "binfo"' in src, (
-        "the probe is not a panel, so the padding and the gaps it measures are whatever a bare "
-        "div has:\n%s" % src)
-    for child in ("bititle", "bibody", "biterms", "bicost"):
-        assert child in src, (
-            "the probe has no `%s`, so the panel's depth is measured short by one block" % child)
+        "the probe is not a card, so the padding it measures is whatever a bare div has:\n%s"
+        % src)
+    assert "fillBuildingCard(probe, rows[i]);" in src, (
+        "the probe is not filled by the function that fills the card:\n%s" % src)
+    card = _code(_function(tmpl, "drawBuildingCard"))
+    assert "fillBuildingCard(panel, b)" in card, (
+        "the card is not filled by the function the probe measures with:\n%s" % card)
+    for child in ("bititle", "bibody", "biterms", "bicost", "innerHTML"):
+        assert child not in src, (
+            "the probe writes `%s` itself, which is a copy of the card's layout that stops "
+            "agreeing with it the next time the card changes:\n%s" % (child, src))
+        assert child == "innerHTML" or ('"%s' % child) not in card, (
+            "the card builds `%s` outside the function the probe calls, so its depth is "
+            "measured short by that block:\n%s" % (child, card))
+    # AND WHAT FILLS IT BUILDS EVERYTHING THAT TAKES UP ROOM: the name, the sentence and the
+    # two rows at the foot.
+    fill = _code(_function(tmpl, "fillBuildingCard"))
+    for child in ("bihead", "bititle", "bibody", "bifoot", "biterms", "bicost"):
+        assert ('"%s' % child) in fill, (
+            "what fills a card builds no `%s`, so neither the card nor the probe has one:\n%s"
+            % (child, fill))
     # AND NONE OF THE SEVEN NUMBERS CAME WITH IT.
     for gone in ("textTop", "blockGap", "lineGap", "termsW", "textLh", "B.textW", "costW"):
         assert gone not in src, (
@@ -13045,20 +13100,32 @@ def test_the_frames_line_says_only_what_the_names_colour_cannot(tmpl):
     donated beside it. `sourceType` is what building_ability_source() concluded.
 
     Falsify: write the word "donated" into the line; drop the round; derive the terms from
-    `owner` instead of `sourceType`.
+    `owner` instead of `sourceType`; write the number back before a fee's resource; name the
+    supply; say "cannot be hired" to the seat that holds the card, or before it has arrived;
+    drop the moment from a card hired outside a turn, or say it to a seat that is not hiring.
     """
     src = _code(_function(tmpl, "buildingTerms"))
     assert "sourceType" in src, (
         "the terms are worked out from something other than the engine's own answer:\n%s" % src)
-    assert "TITHE.wild" in src, (
-        "the wildcard resource is named in the template instead of being read from the "
-        "generator:\n%s" % src)
+    # AND NO RESOURCE IS NAMED IN IT, the wildcard included. The line used to spell the wildcard
+    # out -- "any 1 resource" -- and had to ask the generator which key that was; it writes the
+    # row's own resource as a mark now, whichever it is, so there is nothing left to name.
+    for key in _tithe_keys():
+        assert key not in src, (
+            "the terms line names %r itself instead of writing the row's resource:\n%s"
+            % (key, src))
+    assert "TITHE" not in src, (
+        "the terms line still asks which resource is the wildcard, which it no longer "
+        "treats differently:\n%s" % src)
 
     said = _node("\n".join([
         'var GEO = {players: [{id: "p1", label: "Player 1"}, {id: "p2", label: "Player 2"}],'
-        '           counterBuildings: ["bank"], lines: {paidOnCounters: "Yours, on the counters"}};',
+        '           counterBuildings: ["bank"],'
+        '           lines: {paidOnCounters: "Yours, on the counters", hireCost: "Hire cost:",'
+        '                   cannotBeHired: "Never hired", hireAtRoundEnd: "%s (at round end)"}};',
         'var TITHE = {wild: "cornucopia"};',
-        "var BUILDINGS = {round: 5};",
+        'var BUILDINGS = {round: 5, hiredOutsideATurn: ["confession_box"],'
+        '                 notHiredAtAll: ["wagon_yard"]};',
         # THE LINE ANSWERS TO THREE ENGINE REASONS BY NAME, so the harness has to carry them or
         # the first branch throws. Read from the template rather than spelt here, which is how
         # the rest of this file reads a constant: a renamed value fails loudly instead of
@@ -13095,6 +13162,24 @@ def test_the_frames_line_says_only_what_the_names_colour_cannot(tmpl):
         " strangePayee: buildingTerms(b({sourceType: 'live_market_hire',"
         "                                hireResource: 'wheat', hireCost: 2,"
         "                                payableTo: 'the_abbot', payableToSeat: null})),"
+        # ---- THE TWO CARDS WHOSE HIRE IS NOT AN ORDINARY ONE. Each in the rows the engine
+        # really writes for it: a Wagon Yard on the market reads as a hire at the Merchant's
+        # price, and the rule beside the row is what never offers it.
+        " neverHired: buildingTerms(b({sourceType: 'live_market_hire', hireResource: 'wheat',"
+        "                              hireCost: 1, payableTo: 'bank', id: 'wagon_yard'})),"
+        " neverHiredAnothers: buildingTerms(b({sourceType: 'opponent_active_hire',"
+        "     hireResource: 'wheat', hireCost: 1, payableTo: 'player_two', payableToSeat: 1,"
+        "     id: 'wagon_yard'})),"
+        " neverHiredOwn: buildingTerms(b({sourceType: 'own_active', id: 'wagon_yard'})),"
+        " neverHiredWaiting: buildingTerms(b({liveRound: 9, sourceType: 'unavailable',"
+        "                                     id: 'wagon_yard'})),"
+        " neverHiredDonated: buildingTerms(b({donated: true, id: 'wagon_yard'})),"
+        " roundEnd: buildingTerms(b({sourceType: 'live_market_hire', hireResource: 'wheat',"
+        "                            hireCost: 1, payableTo: 'bank', id: 'confession_box'})),"
+        " roundEndAnothers: buildingTerms(b({sourceType: 'opponent_active_hire',"
+        "     hireResource: 'wheat', hireCost: 1, payableTo: 'player_two', payableToSeat: 1,"
+        "     id: 'confession_box'})),"
+        " roundEndOwn: buildingTerms(b({sourceType: 'own_active', id: 'confession_box'})),"
         " nothing: buildingTerms(null)"
         "})")
 
@@ -13112,19 +13197,40 @@ def test_the_frames_line_says_only_what_the_names_colour_cannot(tmpl):
     # empty, so "free to use" would be a sentence with nothing to press. On the market it is a
     # hire like any other.
     assert said["ownBank"] == "Yours, on the counters", said["ownBank"]
-    # TO THE SUPPLY, AND ON THE BANK'S OWN CARD TOO. The engine calls the payee `bank`, and the
-    # board said so until a building was called one: ruled 31 December 2026.
-    assert said["marketBank"] == "Hire: 1 wheat to the supply", said["marketBank"]
-    assert 'if (to === "bank") return "to the supply";' in _code(
+    # A PRICE IS THE LABEL AND THEN THE RESOURCE'S OWN MARK, ONCE FOR EACH ONE OWED. Ruled
+    # 2 January 2027: the number went because it is always one, and is drawn as that many marks
+    # so that a row which ever says two is not printed as one. The mark is the catalogue's own
+    # token, which the card draws as the icon the player's counters wear.
+    #
+    # AND A FEE NOBODY AT THE TABLE RECEIVES NAMES NO PAYEE, on the Bank's own card too. The
+    # engine calls that payee `bank`; the board said "to the bank" until a building was called
+    # one, then "to the supply", and the card says neither now.
+    assert said["marketBank"] == "Hire cost: {wheat}", said["marketBank"]
+    assert 'if (to === "bank") return "";' in _code(
         _function(tmpl, "buildingPayee")), _function(tmpl, "buildingPayee")
-    assert "to the bank" not in _code(tmpl), (
-        "the page still sends a fee to the bank somewhere, which reads as the building")
-    assert said["market"] == "Hire: 2 wheat to the supply", said["market"]
-    assert said["wild"] == "Hire: any 1 resource to the supply", (
-        "the wildcard is named rather than described: %r" % said["wild"])
-    assert said["player"] == "Hire: 2 wheat to Player 2", (
+    for gone in ("to the bank", "to the supply"):
+        assert gone not in _code(tmpl), (
+            "the page still writes %r somewhere, which a card no longer says" % gone)
+    assert said["market"] == "Hire cost: {wheat}{wheat}", (
+        "a fee of two is not drawn as two marks: %r" % said["market"])
+    assert said["wild"] == "Hire cost: {cornucopia}", (
+        "the wildcard is not written as its own mark: %r" % said["wild"])
+    assert said["player"] == "Hire cost: {wheat}{wheat} to Player 2", (
         "the payee is the engine's seat key rather than the board's own name for that chair: "
         "%r" % said["player"])
+    # A CARD THAT IS NEVER HIRED SAYS SO, to every seat but the one that holds it -- and says
+    # what every other card says where that is the truer thing: grey and a round while it has
+    # not arrived, nothing once donated, and "yours" to its holder.
+    assert said["neverHired"] == "Never hired", said["neverHired"]
+    assert said["neverHiredAnothers"] == "Never hired", said["neverHiredAnothers"]
+    assert said["neverHiredOwn"] == "Yours \u2014 free to use", said["neverHiredOwn"]
+    assert said["neverHiredWaiting"] == "Arrives in round 9", said["neverHiredWaiting"]
+    assert said["neverHiredDonated"] == "", said["neverHiredDonated"]
+    # AND A CARD HIRED OUTSIDE A TURN SAYS WHEN, AFTER ITS PRICE AND AFTER WHO IS PAID.
+    assert said["roundEnd"] == "Hire cost: {wheat} (at round end)", said["roundEnd"]
+    assert said["roundEndAnothers"] == "Hire cost: {wheat} to Player 2 (at round end)", (
+        said["roundEndAnothers"])
+    assert said["roundEndOwn"] == "Yours \u2014 free to use", said["roundEndOwn"]
     # AND A PAYEE THE GENERATOR COULD NOT PLACE IS PRINTED RAW. Ugly on purpose: a wrong name
     # here is a player paying the wrong person, where an unfamiliar one is a bug report.
     assert "the_abbot" in said["strangePayee"], (
@@ -17643,7 +17749,8 @@ def test_the_terms_line_never_offers_what_the_engine_refuses(tmpl):
         "var BUILDING_REASON_IN_EFFECT = %s;" % _decl(tmpl, "BUILDING_REASON_IN_EFFECT"),
         "var BUILDING_REASON_NO_MERCHANT_RESOURCE = %s;"
         % _decl(tmpl, "BUILDING_REASON_NO_MERCHANT_RESOURCE"),
-        'function buildingPayee(b){ return "to the supply"; }',
+        'var GEO = {lines: {hireCost: "Hire cost:"}};',
+        'function buildingPayee(b){ return ""; }',
         # NO BOLT PRESSED, which is the state every row below is drawn in: no card has been
         # asked to take a hire for nothing.
         "var S = {used: {}};",
@@ -17690,9 +17797,9 @@ def test_the_terms_line_never_offers_what_the_engine_refuses(tmpl):
     # AND THE TWO THAT ARE REAL OFFERS STILL READ AS OFFERS, so the fix cannot have been
     # "say nothing whenever anything is set".
     assert answers["freeOwn"].startswith("Yours")
-    assert answers["offered"].startswith("Hire:")
+    assert answers["offered"] == "Hire cost: {wheat}", answers["offered"]
     # THE UNAFFORDABLE ONE KEEPS ITS PRICE. Its refusal is carried by colour, not by silence.
-    assert answers["poor"].startswith("Hire:"), (
+    assert answers["poor"] == "Hire cost: {wheat}", (
         "an unaffordable hire stopped naming its price, so the player cannot see what they are "
         "short of: %r" % answers["poor"])
 
@@ -17704,24 +17811,37 @@ def test_only_a_line_the_player_may_act_on_is_gold(tmpl):
     refuse must not wear it.
 
     Falsify: paint every arrived line gold; key the colour on the arrival round alone, which is
-    what it used to do; key it on `reason` being null, which misses the unaffordable hire.
+    what it used to do; key it on `reason` being null, which misses the unaffordable hire; let
+    a card that is never hired be had.
 
     AND ARRIVAL IS ASKED THROUGH `arrivedYet`, which is where the round a building is measured
     against is decided -- a panel comparing `liveRound` itself would paint a card gold over the
     record of the round before it arrived.
     """
-    paint = _code(_function(tmpl, "drawBuildingCard"))
-    match = re.search(r"color:\s*\((.*?)\)\s*\n?\s*\?\s*\"var\(--line\)\"", paint, re.S)
-    assert match, "the gold branch of the terms colour is no longer a condition this can read"
-    condition = match.group(1)
-    assert "canBeHad(b)" in condition and "arrivedYet" in condition, (
-        "the gold condition is %r, which does not weigh both whether it has arrived and whether "
-        "the engine would allow it" % condition)
+    # WHERE THE LINE IS BUILT, which is the function that fills a card -- for the card and for
+    # the probe that measures it.
+    paint = " ".join(_code(_function(tmpl, "fillBuildingCard")).split())
+    assert "var gold = canBeHad(b) && arrivedYet(b);" in paint, (
+        "whether the line is gold does not weigh both whether the card has arrived and whether "
+        "the engine would allow it:\n%s" % paint)
+    assert '{color: gold ? "var(--line)" : BUILDING_WAITING}' in paint, (
+        "the line's colour is not decided by that answer:\n%s" % paint)
+    # AND THE SAME ANSWER DIMS THE RESOURCE IN A PRICE, which is a picture and takes no colour.
+    assert '"biterms" + (gold ? "" : " off")' in paint, (
+        "a price the seat cannot meet is not marked for the stylesheet to dim:\n%s" % paint)
+    assert _rule(tmpl, ".biterms.off .biicon").get("opacity"), (
+        "a price the seat cannot meet wears its resource at full strength")
     # AND WHAT THE ENGINE WOULD ALLOW IS `usable`, OR A FEE THE SEAT CAN MEET ANOTHER WAY. Both
     # are the engine's answers; the second is what a Bank in hand changes.
     allowed = _code(_function(tmpl, "canBeHad"))
     assert "b.usable" in allowed and "b.payableWith" in allowed, (
         "whether a card may be had no longer reads both of the engine's answers:\n%s" % allowed)
+    # AND A CARD THAT IS NEVER HIRED MAY NOT BE HAD, WHATEVER ITS ROW SAYS. The engine's row for
+    # a Wagon Yard on the market reads usable at the Merchant's price; the rule beside it is
+    # what never offers the hire, and "Cannot be hired" in gold would be the board saying yes
+    # and no in one line.
+    assert "!notForHire(b)" in allowed, (
+        "a card that is never hired can be had on the strength of its row:\n%s" % allowed)
 
 
 def test_whether_a_building_has_arrived_is_asked_in_one_place(tmpl):
@@ -17840,6 +17960,7 @@ def test_a_hire_is_one_press_in_the_panel_and_is_drawn_only_where_it_may_be_take
         "var ASKED_PAY = 0;",
         "function askReadings(){ ASKED_PAY++; }",
         _function(tmpl, "buildingById"),
+        _the_cards_nobody_hires(tmpl),
         _function(tmpl, "canBeHad"),
         _function(tmpl, "freedNow"),
         _function(tmpl, "hireableNow"),
@@ -17890,6 +18011,8 @@ def test_a_hire_is_one_press_in_the_panel_and_is_drawn_only_where_it_may_be_take
     priced = _node("\n".join([
         "function arrivedYet(){ return true; } function windowOpenNow(){ return true; }",
         "function heldBy(){ return false; } var S = {seat: 'p1'};",
+        "var BUILDINGS = {};",
+        _the_cards_nobody_hires(tmpl),
         _function(tmpl, "canBeHad"),
         _function(tmpl, "freedNow"),
         _function(tmpl, "hireableNow"),
@@ -21408,7 +21531,7 @@ def test_the_card_says_what_a_hire_is_paid_in_and_not_what_the_merchant_named(tm
     lines = geo.as_dict()["lines"]
     said = _node("\n".join([
         "var GEO = {lines: %s, players: [], counterBuildings: %s};"
-        % (json.dumps({key: lines[key] for key in ("feeBy", "feeFree")}),
+        % (json.dumps({key: lines[key] for key in ("feeBy", "feeFree", "hireCost")}),
            json.dumps(geo.as_dict()["counterBuildings"])),
         'var TITHE = {wild: "cornucopia"};',
         "var BUILDINGS = {round: 8};",
@@ -21419,7 +21542,7 @@ def test_the_card_says_what_a_hire_is_paid_in_and_not_what_the_merchant_named(tm
         "var BUILDING_REASON_IN_EFFECT = %s;" % _decl(tmpl, "BUILDING_REASON_IN_EFFECT"),
         "var BUILDING_REASON_NO_MERCHANT_RESOURCE = %s;"
         % _decl(tmpl, "BUILDING_REASON_NO_MERCHANT_RESOURCE"),
-        'function buildingPayee(b){ return "to the supply"; }',
+        'function buildingPayee(b){ return ""; }',
         "var S = {used: {}};",
         "function paidOnCounters(){ return false; }",
         _the_fee(tmpl),
@@ -21441,15 +21564,15 @@ def test_the_card_says_what_a_hire_is_paid_in_and_not_what_the_merchant_named(tm
       return out;
     })()""")
 
-    assert said["onlySilver"] == "Hire: 1 silver to the supply (Bank)", (
+    assert said["onlySilver"] == "Hire cost: {silver} (Bank)", (
         "a fee the seat can meet only in the Bank's silver is priced in a resource it does not "
         "hold: %r" % said["onlySilver"])
     for case in ("either", "onlyWheat", "neither"):
-        assert said[case] == "Hire: 1 wheat to the supply", (case, said[case])
-    assert said["owedInSilver"] == "Hire: 1 silver to the supply", (
+        assert said[case] == "Hire cost: {wheat}", (case, said[case])
+    assert said["owedInSilver"] == "Hire cost: {silver}", (
         "a fee the Merchant named in silver is credited to the Bank: %r" % said["owedInSilver"])
     for case in ("wild", "wildEither"):
-        assert said[case] == "Hire: any 1 resource to the supply", (
+        assert said[case] == "Hire cost: {cornucopia}", (
             "the wildcard is priced in a stock before the payer has chosen one: %s %r"
             % (case, said[case]))
 
@@ -23430,6 +23553,7 @@ def test_a_card_hired_and_not_yet_put_to_work_says_it_is_in_hand(tmpl, geo):
         "function arrivedYet(){ return true; } function freedNow(){ return false; }",
         "function seatIndexOf(id){ return id === 'p1' ? 0 : 1; }",
         _function(tmpl, "paidOnCounters"), _function(tmpl, "hiredThisTurn"),
+        _the_cards_nobody_hires(tmpl),
         _function(tmpl, "tradeCard"), _function(tmpl, "buildingTerms"),
         "function row(id, o){ return {id: id, donated: false, liveRound: 2,"
         "   reason: o.reason || '', sourceType: o.sourceType || 'live_market_hire',"
@@ -26149,12 +26273,22 @@ def test_a_card_fills_the_panel_head_and_all(tmpl):
     # hire press somewhere the fit check never looked.
     assert "drawBuildingCard(box, panelBox());" in drawn, (
         "the card is drawn against some box other than the panel's own:\n%s" % drawn)
-    # ---- AND THE CARD CARRIES THE NAME AND THE WAY OUT ITSELF.
+    # ---- AND THE CARD CARRIES THE NAME AND THE WAY OUT ITSELF, in a head of its own that is
+    # as tall as the panel's, so the name stands on the line the round's title stands on.
     card = _code(_function(tmpl, "drawBuildingCard"))
-    assert 'el("div", "bititle"' in card and "b.name" in card, (
-        "the card does not carry the building's name:\n%s" % card)
-    assert 'el("button", "biclose"' in card, (
-        "the card has no way out of its own:\n%s" % card)
+    fill = _code(_function(tmpl, "fillBuildingCard"))
+    assert "var head = fillBuildingCard(panel, b);" in card, (
+        "the card is not filled, or does not keep the head it is handed back:\n%s" % card)
+    assert 'el("div", "bititle"' in fill and "b.name" in fill, (
+        "the card does not carry the building's name:\n%s" % fill)
+    assert 'el("button", "biclose", null, head)' in card, (
+        "the card's way out does not stand in its head:\n%s" % card)
+    assert "return head;" in fill, (
+        "what fills a card does not hand back the head the way out goes in:\n%s" % fill)
+    assert _rule(tmpl, ".bihead")["flex"].endswith(_rule(tmpl, ".rphead")["height"]), (
+        "the card's head is %r and the panel's is %r tall, so a building's name and the "
+        "round's title stand on different lines"
+        % (_rule(tmpl, ".bihead")["flex"], _rule(tmpl, ".rphead")["height"]))
 
 
 # =================================================================================================
@@ -29916,7 +30050,8 @@ def _free_hire_prelude(tmpl, geo):
     lines = geo.as_dict()["lines"]
     return "\n".join([
         "var GEO = {lines: %s, players: [], counterBuildings: %s};"
-        % (json.dumps({key: lines[key] for key in ("feeBy", "feeFree", "freeWithItsBolt")}),
+        % (json.dumps({key: lines[key]
+                       for key in ("feeBy", "feeFree", "freeWithItsBolt", "hireCost")}),
            json.dumps(geo.as_dict()["counterBuildings"])),
         "var TITHE = %s;" % json.dumps(_tithe_token()),
         "var BUILDINGS = {round: 8};",
@@ -29927,7 +30062,7 @@ def _free_hire_prelude(tmpl, geo):
         "var BUILDING_REASON_IN_EFFECT = %s;" % _decl(tmpl, "BUILDING_REASON_IN_EFFECT"),
         "var BUILDING_REASON_NO_MERCHANT_RESOURCE = %s;"
         % _decl(tmpl, "BUILDING_REASON_NO_MERCHANT_RESOURCE"),
-        'function buildingPayee(b){ return "to the supply"; }',
+        'function buildingPayee(b){ return ""; }',
         "var S = {used: {}};",
         "function paidOnCounters(){ return false; }",
         # WHETHER THE WAGON YARD'S BOLT CAN BE PRESSED, which is a fact about the position and
@@ -29996,7 +30131,7 @@ def test_a_hire_the_seat_cannot_pay_for_is_had_with_the_wagon_yards_bolt(tmpl, g
       return out;
     })()""")
 
-    price = "Hire: 1 %s to the supply" % stone
+    price = "Hire cost: {%s}" % stone
     assert got["before"] == {"can": False, "says": hint % (price, "Wagon Yard")}, (
         "before the Wagon Yard's bolt is pressed the card reads %s" % got["before"])
     assert got["noFreeingCard"] == {"can": False, "says": price}, got["noFreeingCard"]
@@ -30011,12 +30146,12 @@ def test_a_hire_the_seat_cannot_pay_for_is_had_with_the_wagon_yards_bolt(tmpl, g
     none = "The Merchant names no hire resource"
     assert got["merchantNamesNone"] == hint % (none, "Wagon Yard"), got["merchantNamesNone"]
     assert got["merchantNamesNoneAndNoYard"] == none, got["merchantNamesNoneAndNoYard"]
-    assert got["after"] == {"can": True, "says": "Hire: no fee (Wagon Yard)"}, (
+    assert got["after"] == {"can": True, "says": "Hire cost: no fee (Wagon Yard)"}, (
         "with the Wagon Yard's bolt pressed the card reads %s" % got["after"])
     assert got["afterWithNoFreeingCard"] is False
     assert got["afterFreedBySomethingElse"] is False, (
         "a card is had for nothing on the strength of some other card's press")
-    assert got["merchantNamesNoneAfter"] == "Hire: no fee (Wagon Yard)", (
+    assert got["merchantNamesNoneAfter"] == "Hire cost: no fee (Wagon Yard)", (
         got["merchantNamesNoneAfter"])
 
 
@@ -30718,3 +30853,358 @@ def test_a_price_still_being_asked_goes_down_with_the_moment_it_was_asked_in(tmp
     # AND IT IS SWEPT WHERE THE TURN'S OTHER PRESSES ARE, before the hires are asked about.
     swept = _code(_function(tmpl, "reconcileHire"))
     assert swept.index("putTheAbilitiesDown();") < swept.index("putThePriceDown();"), swept[:300]
+
+
+# =================================================================================================
+# THE BUILDING CARD, LAID OUT AGAIN (2 January 2027).
+#
+# A name at the top, the sentence and a foot at the bottom, and the building's picture between
+# them when one is filed. The sentence and the foot carry marks: a duty action's icon before its
+# name, a resource's icon after the number that counts it, a hire's price as the resource alone.
+
+
+def test_a_card_keeps_the_round_panels_margins(tmpl, geo):
+    """Falsified by a card whose name does not begin where the round's title begins.
+
+    A CARD FILLS THE ROUND PANEL, so it keeps that panel's padding: the name stands where the
+    round's title stood, and the card reads as the panel showing something else. The padding is
+    CSS, stated once on `.rpanel` and once on `.binfo`.
+
+    AND THE PRESS IS PLACED BY ARITHMETIC ON THE SAME TWO NUMBERS. geometry.py publishes them as
+    the card's padX and padY because the page computes the plate's corner from the panel's box;
+    that is a third copy, so the three are compared here rather than trusted.
+
+    Falsify: change the card's padding, the panel's, or either number in geometry; place one of
+    the three presses from numbers of its own.
+    """
+    panel, card = _rule(tmpl, ".rpanel")["padding"], _rule(tmpl, ".binfo")["padding"]
+    assert card == panel, (
+        "a card is padded %r in a panel padded %r, so its name and the round's title do not "
+        "begin on the same line" % (card, panel))
+    top, side, foot = [_px(part) for part in card.split()]
+    assert (geo.BUILDINGS_PAD_X, geo.BUILDINGS_PAD_Y) == (side, foot), (
+        "the press is placed %s in and %s up, and the card's words are set %s in and %s up"
+        % (geo.BUILDINGS_PAD_X, geo.BUILDINGS_PAD_Y, side, foot))
+    assert (geo.as_dict()["buildings"]["padX"], geo.as_dict()["buildings"]["padY"]) == (
+        geo.BUILDINGS_PAD_X, geo.BUILDINGS_PAD_Y), "the page is handed other numbers"
+    for name in ("drawHirePress", "drawAbilityPress", "drawNamePress"):
+        drawn = _code(_function(tmpl, name))
+        assert ("left: px(f.width - B.padX - plate), top: px(f.height - B.padY - plate)"
+                in " ".join(drawn.split())), (
+            "%s does not stand its plate on the card's own margins:\n%s" % (name, drawn))
+
+
+def test_the_foot_of_a_card_is_two_rows_beside_the_press(tmpl, gen, geo):
+    """Falsified by a foot that runs under the press, or by a price written out in words.
+
+    WHAT THE HIRE COSTS, OR HOW THE CARD STANDS, OVER WHAT IT COSTS TO BUILD. Each cost is a
+    label and what it labels, so the two line up; a line that is not a price has no label.
+
+    THE LABEL IS GEOMETRY'S AND IS SPLIT OFF BY THE CARD. buildingTerms writes the whole line,
+    beginning with the label where the line is a price, and the card takes the label off the
+    front to set it in the label's column. Both read the one published string, so they cannot
+    disagree about what a price begins with.
+
+    AND THE BUILD COST IS DRAWN FROM THE CATALOGUE'S OWN MARKS: one stone for each one owed,
+    written by the generator, because the page may not name a resource.
+
+    THE FOOT IS AS TALL AS THE PRESS'S PLATE AND STOPS SHORT OF IT, with a margin and not a
+    padding: a padded foot lies over the press and takes its clicks.
+
+    Falsify: write "Build: 3 stone"; type the label into the template; pad the foot instead of
+    giving it a margin; size it from a number typed here.
+    """
+    fill = " ".join(_code(_function(tmpl, "fillBuildingCard")).split())
+    lines = geo.as_dict()["lines"]
+    assert (lines["hireCost"], lines["buildCost"]) == ("Hire cost:", "Build cost:")
+    assert "var label = GEO.lines.hireCost, priced = terms.indexOf(label + \" \") === 0;" in fill, (
+        "the card does not split a price's label off by the string geometry publishes:\n%s" % fill)
+    assert 'priced ? terms.slice(label.length + 1) : terms' in fill, fill
+    terms = " ".join(_code(_function(tmpl, "buildingTerms")).split())
+    assert 'var label = GEO.lines.hireCost + " ";' in terms, (
+        "a price does not begin with the label the card splits off:\n%s" % terms)
+    assert "GEO.lines.buildCost" in fill and 'b.cost || ""' in fill, (
+        "the build cost is not the published label and the catalogue's own marks:\n%s" % fill)
+    for literal in ("Hire cost", "Build cost", "Build:", "Hire:"):
+        assert literal not in _code(tmpl), (
+            "the template writes %r itself, beside the line geometry publishes" % literal)
+    assert "cost: card.cost," in tmpl, "a row no longer carries the catalogue's drawn cost"
+    cards = gen.catalogue_cards()
+    assert len(cards) == 24
+    for key, card in cards.items():
+        assert card["cost"] == "{stone}" * card["stone"] and card["stone"] >= 1, (
+            "%s costs %r to build and is drawn as %r" % (key, card["stone"], card["cost"]))
+    assert "var plate = plateHeight();" in fill and (
+        "{minHeight: px(plate), marginRight: px(plate + GEO.buildings.padX)}" in fill), (
+        "the foot is not the plate's height, or does not stop short of the press:\n%s" % fill)
+    assert "paddingRight" not in fill, (
+        "the foot is padded under the press, so it lies over the press and takes its clicks")
+
+
+def test_a_cards_sentence_marks_what_it_counts_and_the_actions_it_names(gen):
+    """Falsified by a card that draws an icon for a tile, or writes "+1 stone" in words.
+
+    THE DESIGNER'S RULE FOR A CARD, 2 JANUARY 2027. A duty action the sentence names wears that
+    action's icon before its name. A resource the sentence counts -- a number and then the
+    resource -- is drawn as the number and the icon. A resource it only talks about keeps its
+    word, and so does a duty TILE: "the Taxation Duty" is where the Merchant stands, not the
+    action of that name.
+
+    THE TABLE BELOW IS THE 24 AS THEY WERE REVIEWED, so a sentence reworded in the catalogue
+    shows up here as a card whose marks changed. The marks are made where the catalogue is read,
+    from the names duty_text.json gives the boxes on the wheel; nothing lists them per building.
+
+    Falsify: mark a tile; leave an action unmarked; draw an uncounted resource; write a counted
+    one in words; let an unknown token through; let a sentence open on a lower-case letter.
+    """
+    import re as _re
+    actions = {
+        "chapel": ["Devotion"], "chapter_house": ["Allocation"], "customs_house": ["Taxation"],
+        "infirmary": ["Allocation", "Ordain", "Mission"], "mill": ["Alms", "Ordain", "Mission"],
+        "mint": ["Silversmith"], "pulpit": ["Ordain"], "quarry": ["Produce Stone"],
+        "reliquary": ["Build Shrine"], "well": ["Produce Wheat"]}
+    counted = {"brewery": ["silver"], "grain_store": ["silver"], "indulgences": ["silver"],
+               "stone_yard": ["silver"], "mill": ["wheat"], "mint": ["silver"],
+               "quarry": ["stone"], "well": ["wheat"]}
+    cards = gen.catalogue_cards()
+    assert len(cards) == 24
+    for key, card in sorted(cards.items()):
+        text = card["text"]
+        assert _re.findall(r"\{\w+:\w+\|([^{}]+)\}", text) == actions.get(key, []), (
+            "%s marks the actions %s: %r"
+            % (key, _re.findall(r"\{\w+:\w+\|([^{}]+)\}", text), text))
+        assert _re.findall(r"\{(\w+)\}", text) == counted.get(key, []), (
+            "%s draws the resources %s: %r" % (key, _re.findall(r"\{(\w+)\}", text), text))
+        # EVERY RESOURCE LEFT AS A MARK HAS ITS NUMBER BEFORE IT.
+        assert len(_re.findall(r"\d \{\w+\}", text)) == len(counted.get(key, [])), text
+        assert not text[:1].islower(), "%s opens on a lower-case letter: %r" % (key, text)
+    # THE FIVE SENTENCES RULED ON 2 JANUARY 2027, WORD FOR WORD, before any mark is made: the
+    # catalogue is where they were changed, and every other reader of it reads them there.
+    ruled = {
+        "mill": "Alms, Ordain and Mission do not expend {wheat} if the player holds up to 2 "
+                "{wheat}. A 3rd {wheat} must be held and spent if a 3rd action is taken.",
+        "infirmary": "Gives +1 DV to Allocation, Ordain and Mission.",
+        "chapter_house": "May add a 2nd acolyte to a single special activity (via Allocation) "
+                         "for an additional +1 bonus. Maximum 2 per Activity.",
+        "reliquary": "-1 piety point discount on Build Shrine or on Pilgrimage Site costs.",
+        "customs_house": "When Taxation is activated, a majority is claimed on any Duty the "
+                         "active player's acolytes occupy, including the Taxation Duty."}
+    written = {entry["id"]: entry["description"] for entry in json.loads(
+        (ROOT / "configs" / "buildings.json").read_text(encoding="utf-8"))["catalogue"]}
+    for key, sentence in ruled.items():
+        assert written[key] == sentence, "%s reads %r" % (key, written[key])
+    # THE TILE IS SAID IN WORDS, on the two cards that name it.
+    for key in ("customs_house", "wagon_yard"):
+        assert "the Taxation Duty." in cards[key]["text"], cards[key]["text"]
+    assert cards["bank"]["text"].startswith("Silver can be used"), (
+        "a sentence that opens on a token opens on a lower-case word: %r" % cards["bank"]["text"])
+    # AND THE RULE ITSELF, ON A SENTENCE WRITTEN TO SPLIT IT.
+    said = gen._marked("{silver} first; -1 {stone} and a 3rd {wheat}; Taxation, the Taxation "
+                       "Duty and Taxations.")
+    assert said == ("Silver first; -1 {stone} and a 3rd wheat; {taxation:actionA|Taxation}, "
+                    "the Taxation Duty and Taxations."), said
+    # THE LONGER NAME IS TAKEN WHOLE. "Produce Wheat" is one action and its second word is not
+    # a resource; "Construct Building" and "Donate Building" end alike and are two actions.
+    assert gen._marked("Produce Wheat, Construct Building, Donate Building.") == (
+        "{produce:actionA|Produce Wheat}, {construct:actionA|Construct Building}, "
+        "{give_alms:actionB|Donate Building}."), gen._marked(
+            "Produce Wheat, Construct Building, Donate Building.")
+    with pytest.raises(SystemExit):
+        gen._marked("+1 {piety}")
+    with pytest.raises(SystemExit):
+        gen._marked("a {grain} of sand")
+    # AND A NAME THAT BEGINS ANOTHER IS NOT FOUND INSIDE IT. No two boxes on the wheel are named
+    # that way today, so it is asked of two that are.
+    real = gen._action_marks
+    gen._action_marks = lambda: {"Alms": "give_alms:actionA", "Alms Giving": "give_alms:actionB"}
+    try:
+        assert gen._marked("Alms Giving and Alms.") == (
+            "{give_alms:actionB|Alms Giving} and {give_alms:actionA|Alms}."), (
+            gen._marked("Alms Giving and Alms."))
+    finally:
+        gen._action_marks = real
+
+
+_CARD_DOM = """
+var document = {
+  createElement: function(tag){
+    return {tag: tag, kids: [], className: '',
+            appendChild: function(k){ this.kids.push(k); return k; }}; },
+  createTextNode: function(text){ return {text: text}; }};
+function el(tag, cls, css, parent){
+  var n = document.createElement(tag); n.className = cls || '';
+  if (parent) parent.appendChild(n); return n; }
+function flat(n){
+  if (n.text !== undefined) return n.text;
+  if (n.tag === 'img') return '<' + n.className.replace('biicon ', '') + ' ' + n.src
+                            + ' alt=' + n.alt + '>';
+  var inner = n.kids.map(flat).join('');
+  return n.className === 'bipair' ? '[' + inner + ']' : inner; }
+function drawn(said){ var host = el('div'); drawMarked(host, said); return flat(host); }
+"""
+
+
+@needs_node
+def test_a_marked_sentence_is_drawn_with_its_icons(tmpl, gen):
+    """Falsified by a card showing a brace, or a number on one line and its resource on the next.
+
+    ONE FUNCTION TURNS A MARK INTO A PICTURE, for a building's sentence, a hire's price and the
+    build cost alike. A duty action is its icon and then its name; a resource is its icon, with
+    the number before it where the sentence counts one. A mark and what it belongs to are one
+    unbreakable pair.
+
+    AND A MARK WITH NO PICTURE IS ITS WORD. The bundle can come up short -- a cut with no
+    attribution entry is left out -- and a card that then printed nothing would say "+1 when
+    is activated".
+
+    AND IT READS EVERY MARK THE GENERATOR WRITES. All 24 sentences and costs are drawn here,
+    against the wheel's real resources and actions, and no brace is left in any of them.
+
+    Falsify: drop the pair; put the icon after an action's name; leave a brace; print nothing
+    for a mark with no picture; give an action's icon a second copy of its name to read out.
+    """
+    cards = gen.catalogue_cards()
+    pre = "\n".join([
+        "var IMAGES = {'tithe:stone': 'STONE', 'tithe:wheat': 'WHEAT',"
+        "              'seal:produce:actionB': 'QUARRY', 'seal:ordination:actionA': 'ORDAIN'};",
+        _CARD_DOM,
+        "var MARKED = %s;" % _decl(tmpl, "MARKED"),
+        _function(tmpl, "drawMarked"),
+        "var CARDS = %s;" % json.dumps(cards),
+    ])
+    got = _node(pre, """(function(){
+      var out = {};
+      out.plain = drawn("Assumes +2 piety when assessing the start player.");
+      out.counted = drawn("Generates +1 {stone} when {produce:actionB|Produce Stone} is activated.");
+      out.opens = drawn("{ordination:actionA|Ordain} one serf, up to 2 {wheat}.");
+      out.price = drawn("{wheat} to Player 2");
+      out.cost = drawn("{stone}{stone}{stone}");
+      out.noPicture = drawn("+1 {silver} when {clerical:actionB|Silversmith} is activated.");
+      out.bare = drawn("{silver}");
+      out.empty = drawn("");
+      // EVERY SENTENCE AND COST THE CATALOGUE HOLDS, with a picture for everything.
+      IMAGES = new Proxy({}, {get: function(_t, key){ return String(key); }});
+      out.left = [];
+      Object.keys(CARDS).forEach(function(id){
+        [CARDS[id].text, CARDS[id].cost].forEach(function(said){
+          var shown = drawn(said);
+          if (/[{}|]/.test(shown.replace(/<[^>]*>/g, ''))) out.left.push(id + ': ' + shown);
+        });
+      });
+      out.mill = drawn(CARDS.mill.text);
+      return out;
+    })()""")
+    assert got["plain"] == "Assumes +2 piety when assessing the start player.", got["plain"]
+    assert got["counted"] == ("Generates [+1 <res STONE alt=stone>] when "
+                              "[<act QUARRY alt=>Produce Stone] is activated."), got["counted"]
+    assert got["opens"] == ("[<act ORDAIN alt=>Ordain] one serf, up to "
+                            "[2 <res WHEAT alt=wheat>]."), got["opens"]
+    assert got["price"] == "<res WHEAT alt=wheat> to Player 2", got["price"]
+    assert got["cost"] == "<res STONE alt=stone>" * 3, got["cost"]
+    assert got["noPicture"] == "[+1 silver] when [Silversmith] is activated.", got["noPicture"]
+    assert got["bare"] == "silver" and got["empty"] == "", (got["bare"], got["empty"])
+    assert got["left"] == [], "a card is drawn with a mark still written out: %s" % got["left"]
+    assert got["mill"] == (
+        "[<act seal:give_alms:actionA alt=>Alms], [<act seal:ordination:actionA alt=>Ordain] "
+        "and [<act seal:ordination:actionB alt=>Mission] do not expend wheat if the player "
+        "holds up to [2 <res tithe:wheat alt=wheat>]. A 3rd wheat must be held and spent if a "
+        "3rd action is taken."), got["mill"]
+    # AND THE CARD DRAWS ALL THREE THROUGH IT: the sentence, the line at its foot and the cost.
+    fill = _code(_function(tmpl, "fillBuildingCard"))
+    assert fill.count("drawMarked(") == 3, (
+        "the card draws %d of its three lines with their marks:\n%s"
+        % (fill.count("drawMarked("), fill))
+    assert "textContent = b.text" not in _code(tmpl) and "b.text ||" in fill, (
+        "a building's sentence is written out as text somewhere, braces and all")
+
+
+@needs_node
+def test_a_card_that_is_never_hired_has_no_hire_mark_and_is_not_gold(tmpl):
+    """Falsified by a hire mark, grey or lit, on a Wagon Yard the seat does not hold.
+
+    THE WAGON YARD IS NEVER HIRED -- NOT_HIRED_AT_ALL in pilgrim/rules/buildings.py -- and the
+    engine says so to the board in `not_hired_at_all`. The page read the other two answers to
+    "when may this be hired" and not this one, so the card quoted the Merchant's price in gold
+    over a grey mark that no moment would ever light.
+
+    ONE QUESTION, ASKED IN THREE PLACES: what the foot says, whether that is gold, and whether
+    the corner carries a hire mark. And never of the seat that holds the card, whose bolt it is.
+
+    Falsify: stop reading the field; ask it of the holder; draw the mark grey instead of leaving
+    it out; let the card be had on the strength of its row.
+    """
+    from pilgrim.rules.buildings import NOT_HIRED_AT_ALL
+
+    rec = json.loads((ROOT / "ui" / "board_v2" / "buildings" / "recordings"
+                      / "building_state.json").read_text(encoding="utf-8"))
+    assert rec["not_hired_at_all"] == sorted(NOT_HIRED_AT_ALL), (
+        "the recording and the rules disagree about which cards are never hired")
+    assert "notHiredAtAll: rec.not_hired_at_all || []," in tmpl, (
+        "the page does not read which cards are never hired")
+    got = _node("\n".join([
+        "var BUILDINGS = {notHiredAtAll: %s};" % json.dumps(rec["not_hired_at_all"]),
+        "var S = {used: {}};",
+        _the_cards_nobody_hires(tmpl),
+        _function(tmpl, "freedNow"),
+        _function(tmpl, "canBeHad"),
+    ]), """(function(){
+      var yard = {id: 'wagon_yard', usable: true, payableWith: ['wheat']}, out = {};
+      function as(source, id){ var b = {}; for (var k in yard) b[k] = yard[k];
+                               b.sourceType = source; if (id) b.id = id; return b; }
+      out.market = [notForHire(as('live_market_hire')), canBeHad(as('live_market_hire'))];
+      out.anothers = [notForHire(as('opponent_active_hire')), canBeHad(as('opponent_active_hire'))];
+      out.own = [notForHire(as('own_active')), canBeHad(as('own_active'))];
+      out.other = [notForHire(as('live_market_hire', 'kogge')), canBeHad(as('live_market_hire', 'kogge'))];
+      out.nothing = notForHire(null);
+      BUILDINGS = {};
+      out.olderPayload = [notForHire(as('live_market_hire')), canBeHad(as('live_market_hire'))];
+      return out;
+    })()""")
+    assert got["market"] == [True, False], got["market"]
+    assert got["anothers"] == [True, False], got["anothers"]
+    assert got["own"] == [False, True], (
+        "the seat that holds the Wagon Yard is told it cannot be hired: %s" % got["own"])
+    assert got["other"] == [False, True], got["other"]
+    assert got["nothing"] is False
+    assert got["olderPayload"] == [False, True], (
+        "a payload from before the field reads as something other than the board as it was")
+    press = _code(_function(tmpl, "drawHirePress"))
+    assert "if (notForHire(b)) return;" in press, (
+        "a card that is never hired still gets a hire mark:\n%s" % press)
+    assert "if (notForHire(b)) return GEO.lines.cannotBeHired;" in _code(
+        _function(tmpl, "buildingTerms")), "the card's foot does not say so"
+
+
+def test_a_buildings_picture_is_ground_and_the_card_is_whole_without_one(tmpl):
+    """Falsified by a card that is darker, or laid out differently, the day a picture is filed.
+
+    THE PICTURE IS BUILT BEHIND A TEST FOR ONE. Twenty-four pictures and none is required; a
+    card with nothing filed keeps its own ground and its layout, because the sentence and the
+    foot stand at the bottom either way and the picture only shows in what is left.
+
+    AND THE WORDS ARE LEGIBLE BECAUSE THE BOARD SAYS SO, as under a season's picture: the shade
+    is the stylesheet's and the painting is free to be whatever it is.
+
+    Falsify: build the ground unconditionally; drop the shade; leave the card's own blocks
+    under the picture; look the picture up by anything but the building's id.
+    """
+    card = _code(_function(tmpl, "drawBuildingCard"))
+    assert 'var ground = IMAGES["picture:" + b.id];' in card and "if (ground){" in card, (
+        "the card's ground is not built behind a test for a picture:\n%s" % card)
+    assert card.index("if (ground){") < card.index("fillBuildingCard(panel, b)"), (
+        "the picture is laid over the card's words rather than under them")
+    ground = _rule(tmpl, ".bipic")
+    assert (ground.get("position"), ground.get("inset"), ground.get("background-size")) == (
+        "absolute", "0", "cover"), "the picture is not behind the whole card: %s" % ground
+    assert ground.get("z-index") == "0" and ground.get("pointer-events") == "none", ground
+    shade = _rule(tmpl, ".bipic::after").get("background", "")
+    assert shade.count("linear-gradient") == 2 and "rgba(0,0,0" in shade.replace(" ", ""), (
+        "the card's legibility is the painting's job rather than the board's: %s" % shade)
+    lifted = _rule(tmpl, ".binfo > .bihead,.binfo > .bibody,.binfo > .bifoot")
+    assert lifted == {"position": "relative", "z-index": "1"}, (
+        "the card's own blocks are not lifted over its picture: %s" % lifted)
+    # AND THE SENTENCE IS PUT AT THE FOOT BY THE STYLESHEET, picture or no picture.
+    assert _rule(tmpl, ".bibody").get("margin-top") == "auto", (
+        "a card's sentence is not pushed to its foot, so where it stands depends on what "
+        "else the card holds")
+
